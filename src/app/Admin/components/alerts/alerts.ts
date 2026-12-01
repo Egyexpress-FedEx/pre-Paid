@@ -1,11 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AdminSidebar } from '../../shared/components/admin-sidebar/admin-sidebar';
 import { AccountUserStatusAlert, AccountUserStatusService } from '../../shared/services/account-user-status.service';
 
 @Component({
   selector: 'app-admin-alerts',
-  imports: [AdminSidebar, FormsModule],
+  imports: [FormsModule],
   templateUrl: './alerts.html',
   styleUrl: './alerts.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

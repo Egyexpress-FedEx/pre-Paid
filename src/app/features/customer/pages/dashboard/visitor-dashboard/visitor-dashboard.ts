@@ -1,6 +1,4 @@
-import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, HostListener, inject, PLATFORM_ID, signal } from '@angular/core';
-import { AuthService } from '../../../../../core/auth/auth.service';
+import { ChangeDetectionStrategy, Component, ElementRef, signal, viewChild } from '@angular/core';
 
 @Component({
   selector: 'app-visitor-dashboard',
@@ -9,32 +7,26 @@ import { AuthService } from '../../../../../core/auth/auth.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VisitorDashboard {
-  private readonly authService = inject(AuthService);
-  private readonly document = inject(DOCUMENT);
-  private readonly platformId = inject(PLATFORM_ID);
+  private readonly plans = viewChild.required<ElementRef<HTMLElement>>('plans');
+  private readonly inquiryDialog = viewChild.required<ElementRef<HTMLDialogElement>>('inquiryDialog');
+  private readonly inquiryForm = viewChild.required<ElementRef<HTMLFormElement>>('inquiryForm');
 
-  protected readonly visitorName = computed(() =>
-    this.authService.currentUser()?.displayName?.trim() || 'there',
-  );
-  protected readonly inquiryOpen = signal(false);
-  protected readonly selectedPackage = signal('');
+  protected readonly selectedPackage = signal<string | null>(null);
+  protected readonly packages = [
+    { name: '10 shipments', description: 'For occasional shipments.' },
+    { name: '20 shipments', description: 'For regular dispatches.' },
+    { name: 'Custom shipment limit', description: 'Agree on a shipment allowance for your business.' },
+  ];
 
   protected explorePackages(): void {
-    if (!isPlatformBrowser(this.platformId)) return;
-    this.document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const plans = this.plans().nativeElement;
+    plans.focus({ preventScroll: true });
+    plans.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
-  protected openInquiry(packageName = 'General enquiry'): void {
+  protected openInquiry(packageName: string | null = null): void {
     this.selectedPackage.set(packageName);
-    this.inquiryOpen.set(true);
-  }
-
-  protected closeInquiry(): void {
-    this.inquiryOpen.set(false);
-  }
-
-  @HostListener('document:keydown.escape')
-  protected closeInquiryOnEscape(): void {
-    this.closeInquiry();
+    this.inquiryForm().nativeElement.reset();
+    this.inquiryDialog().nativeElement.showModal();
   }
 }

@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { computed, effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
-import { EMPTY, Subject, catchError, exhaustMap, finalize, map, of, tap } from 'rxjs';
-import { CustomerApiCredentialsStore } from '../../../core/auth/customer-api-credentials.store';
+import { EMPTY, Observable, Subject, catchError, defer, exhaustMap, filter, finalize, map, of, tap, throwError, timeout } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
 import { AdminDataService } from './admin-data.service';
 import { SearchQueryService } from './search-query.service';
 import {
@@ -18,23 +18,26 @@ const ACTIONS_KEY = 'admin-shipment-audit-actions';
 const LOCAL_BILL_GRACE_MS = 24 * 60 * 60 * 1000;
 const MANIFEST_MATCH_WINDOW_MS = 5 * 60 * 1000;
 
-interface AccountScanResult {
-  accountNumber: string;
-  success: boolean;
-  notifications: ShipmentAuditNotification[];
-  error?: string;
-}
+type ShipmentAllowanceCheck =
+  | { success: true; externalShipmentsCounted: number }
+  | { success: false };
 
-type ShipmentAuditRequest = { scope: 'all' } | { scope: 'account'; accountNumber: string };
+type AccountScanResult = {
+  accountNumber: string;
+  notifications: ShipmentAuditNotification[];
+} & (
+  | { success: true; externalShipmentsCounted: number }
+  | { success: false; error: string }
+);
 
 @Injectable({ providedIn: 'root' })
 export class ShipmentAuditService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly document = inject(DOCUMENT);
   private readonly adminData = inject(AdminDataService);
-  private readonly credentialsStore = inject(CustomerApiCredentialsStore);
+  private readonly auth = inject(AuthService);
   private readonly searchQuery = inject(SearchQueryService);
-  private readonly checkRequests = new Subject<ShipmentAuditRequest>();
+  private readonly checkRequests = new Subject<void>();
 
   readonly notifications = signal<ShipmentAuditNotification[]>(this.readStorage(NOTIFICATIONS_KEY, []));
   readonly actions = signal<ShipmentAuditAction[]>(this.readStorage(ACTIONS_KEY, []));
@@ -51,20 +54,41 @@ export class ShipmentAuditService {
     effect(() => this.writeStorage(ACTIONS_KEY, this.actions()));
 
     this.checkRequests.pipe(
-      exhaustMap((request) => request.scope === 'all'
-        ? this.runAudit()
-        : this.runAccountAudit(request.accountNumber)),
+      exhaustMap(() => this.runAudit()),
     ).subscribe();
   }
 
   checkNow(): void {
-    if (!isPlatformBrowser(this.platformId)) return;
-    this.checkRequests.next({ scope: 'all' });
+    if (!isPlatformBrowser(this.platformId) || !this.auth.hasRole('admin')) return;
+    this.checkRequests.next();
   }
 
-  checkAccountNow(accountNumber: string): void {
-    if (!isPlatformBrowser(this.platformId) || !accountNumber.trim()) return;
-    this.checkRequests.next({ scope: 'account', accountNumber });
+  checkAccountNow(accountNumber: string): Observable<ShipmentAllowanceCheck> {
+    return defer(() => {
+      const user = this.auth.currentUser();
+      const sessionAccount = user?.accountNumber?.trim();
+      if (!isPlatformBrowser(this.platformId) || user?.role !== 'customer'
+        || !sessionAccount || this.normalizeAccount(sessionAccount) !== this.normalizeAccount(accountNumber)
+        || !user.apiUserId || !user.apiUserPassword) return of({ success: false } as const);
+
+      return this.scanAccount(sessionAccount, user.apiUserId, user.apiUserPassword).pipe(
+        map((response): ShipmentAllowanceCheck => {
+          if (this.auth.currentUser() !== user) return { success: false };
+          const accountKey = this.normalizeAccount(sessionAccount);
+          const shipments = this.readManifestRows(response).filter((shipment) =>
+            this.normalizeAccount(shipment.CustCode) === accountKey,
+          );
+          if (shipments.some((shipment) => !Number.isFinite(this.parseTimestamp(shipment.ShipmentCreatedAt)))) {
+            return { success: false };
+          }
+
+          const result = this.buildAccountScan(sessionAccount, shipments);
+          this.applyScanResults([result]);
+          return { success: true, externalShipmentsCounted: result.externalShipmentsCounted };
+        }),
+        catchError(() => of({ success: false } as const)),
+      );
+    });
   }
 
   getPackagesForAccount(accountNumber: string) {
@@ -72,8 +96,10 @@ export class ShipmentAuditService {
   }
 
   addAwbToPackage(notificationId: string, packageId: number, note = ''): boolean {
+    if (!this.auth.hasRole('admin')) return false;
     const notification = this.findPending(notificationId, 'api-awb-not-in-package');
     if (!notification) return false;
+    const usageBefore = this.packageUsage(packageId);
 
     const added = this.adminData.assignAuditedShipmentToPackage(
       notification.accountNumber,
@@ -83,13 +109,15 @@ export class ShipmentAuditService {
     );
     if (!added) return false;
 
-    this.resolveNotification(notification, 'added-to-package', packageId, note);
+    this.resolveNotification(notification, 'added-to-package', packageId, note, this.packageUsage(packageId) - usageBefore);
     return true;
   }
 
   removeAwbFromPackage(notificationId: string, note = ''): boolean {
+    if (!this.auth.hasRole('admin')) return false;
     const notification = this.findPending(notificationId, 'package-awb-not-in-api');
     if (!notification?.sourcePackageId) return false;
+    const usageBefore = this.packageUsage(notification.sourcePackageId);
 
     const removed = this.adminData.removeAuditedShipmentFromPackage(
       notification.accountNumber,
@@ -98,13 +126,19 @@ export class ShipmentAuditService {
     );
     if (!removed) return false;
 
-    this.resolveNotification(notification, 'removed-from-package', notification.sourcePackageId, note);
+    this.resolveNotification(notification, 'removed-from-package', notification.sourcePackageId, note,
+      this.packageUsage(notification.sourcePackageId) - usageBefore);
     return true;
   }
 
   ignoreNotification(notificationId: string, note = ''): void {
+    if (!this.auth.hasRole('admin')) return;
     const notification = this.notifications().find((entry) => entry.id === notificationId && entry.status === 'pending');
     if (notification) this.resolveNotification(notification, 'ignored', undefined, note);
+  }
+
+  private packageUsage(packageId: number): number {
+    return this.adminData.packages().find((entry) => entry.id === packageId)?.usedShipments ?? 0;
   }
 
   private runAudit() {
@@ -140,8 +174,10 @@ export class ShipmentAuditService {
       this.sqlTimestamp(from),
       this.sqlTimestamp(dateToExclusive),
     ).pipe(
+      timeout(20_000),
+      filter(() => this.auth.hasRole('admin')),
       map((response) => this.buildAccountScans(accounts.map((customer) => customer.accountNumber), response)),
-      catchError((error: unknown) => of<AccountScanResult[]>(accounts.map((customer) => ({
+      catchError((error: unknown) => of(accounts.map<AccountScanResult>((customer) => ({
         accountNumber: customer.accountNumber,
         success: false,
         notifications: [],
@@ -152,79 +188,29 @@ export class ShipmentAuditService {
     );
   }
 
-  private runAccountAudit(accountNumber: string) {
-    this.isChecking.set(true);
-    this.checkErrors.set([]);
-    return this.scanAccount(accountNumber).pipe(
-      catchError((error: unknown) => of<AccountScanResult>({
-        accountNumber,
-        success: false,
-        notifications: [],
-        error: this.errorMessage(error),
-      })),
-      tap((result) => this.applyScanResults([result])),
-      finalize(() => this.isChecking.set(false)),
-    );
-  }
-
-  private scanAccount(accountNumber: string) {
-    const credentials = this.credentialsStore.get(accountNumber);
-    if (!credentials?.userId || !credentials.userPwd) {
-      return of<AccountScanResult>({
-        accountNumber,
-        success: false,
-        notifications: [],
-        error: 'No saved API credentials for this account. Sign in to the customer portal in this browser first.',
-      });
-    }
-
+  private scanAccount(accountNumber: string, userId: string, userPwd: string): Observable<SearchQueryResponse> {
     const customerPackages = this.adminData.getPackagesForAccount(accountNumber);
     const packageStart = customerPackages
       .map((customerPackage) => this.parseTimestamp(customerPackage.createdAt))
       .filter((timestamp) => Number.isFinite(timestamp))
       .sort((first, second) => first - second)[0];
-    if (packageStart === undefined) {
-      return of<AccountScanResult>({
-        accountNumber,
-        success: false,
-        notifications: [],
-        error: 'Could not determine when the account package started.',
-      });
-    }
+    if (packageStart === undefined) return throwError(() => new Error('Could not determine when the account package started.'));
 
     const from = new Date(packageStart);
     const to = new Date();
     const dateToExclusive = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
     return this.searchQuery.searchAccountShipments(
-      credentials.userId,
-      credentials.userPwd,
+      userId,
+      userPwd,
       accountNumber,
       this.sqlTimestamp(from),
       this.sqlTimestamp(dateToExclusive),
     ).pipe(
-      map((response) => this.buildAccountScan(accountNumber, response)),
+      timeout(20_000),
     );
   }
 
-  private buildAccountScan(accountNumber: string, response: SearchQueryResponse): AccountScanResult {
-    if (String(response.Code) !== '1' || response.Description?.toUpperCase() !== 'SUCCESS') {
-      throw new Error(response.Description || 'SearchQuery did not return a successful response.');
-    }
-
-    let apiShipments: SearchQueryAwb[];
-    try {
-      const parsed = JSON.parse(response.JasonString || '[]') as unknown;
-      if (!Array.isArray(parsed)) throw new Error('Shipment results were not a JSON array.');
-      apiShipments = parsed
-        .filter((shipment): shipment is Record<string, unknown> =>
-          typeof shipment === 'object' && shipment !== null && !Array.isArray(shipment),
-        )
-        .map((shipment) => this.normalizeManifestShipment(shipment))
-        .filter((shipment) => shipment.BookingRefNo.length > 0);
-    } catch (error) {
-      throw new Error(error instanceof Error ? error.message : 'Could not read SearchQuery results.');
-    }
-
+  private buildAccountScan(accountNumber: string, apiShipments: SearchQueryAwb[]): Extract<AccountScanResult, { success: true }> {
     const customerPackages = this.adminData.getPackagesForAccount(accountNumber);
     const storedPackageBills = customerPackages.flatMap((customerPackage) =>
       this.adminData.getPackageBillRecords(customerPackage.id)
@@ -244,6 +230,7 @@ export class ShipmentAuditService {
     const apiAwbs = new Set(apiShipments.map((shipment) => this.normalizeAwb(shipment.BookingRefNo)));
     const detectedAt = this.localTimestamp();
     const notifications: ShipmentAuditNotification[] = [];
+    let externalShipmentsCounted = 0;
     const chronologicalShipments = [...apiShipments].sort((first, second) =>
       this.parseTimestamp(first.ShipmentCreatedAt ?? '') - this.parseTimestamp(second.ShipmentCreatedAt ?? ''),
     );
@@ -255,16 +242,17 @@ export class ShipmentAuditService {
 
       const shipmentCreatedAt = shipment.ShipmentCreatedAt ?? '';
       const hasCreationTimestamp = Number.isFinite(this.parseTimestamp(shipmentCreatedAt));
-      const packageId = hasCreationTimestamp
+      const assignment = hasCreationTimestamp
         ? this.adminData.assignExternalShipmentToEligiblePackage(
           accountNumber,
           awbNumber,
           this.billTimestamp(shipmentCreatedAt),
         )
         : null;
-      if (packageId !== null) {
+      if (assignment) {
         localAwbs.add(this.normalizeAwb(awbNumber));
-        this.recordExternalAutoAssignment(accountNumber, awbNumber, packageId, shipment);
+        externalShipmentsCounted += assignment.usageChange;
+        this.recordExternalAutoAssignment(accountNumber, awbNumber, assignment.packageId, shipment, assignment.usageChange);
         continue;
       }
 
@@ -309,31 +297,21 @@ export class ShipmentAuditService {
       });
     }
 
-    return { accountNumber, success: true, notifications };
+    return { accountNumber, success: true, notifications, externalShipmentsCounted };
   }
 
   private buildAccountScans(accountNumbers: string[], response: SearchQueryResponse): AccountScanResult[] {
-    if (String(response.Code) !== '1' || response.Description?.toUpperCase() !== 'SUCCESS') {
-      throw new Error(response.Description || 'SearchQuery did not return a successful response.');
+    const shipmentsByAccount = new Map<string, SearchQueryAwb[]>();
+    for (const shipment of this.readManifestRows(response)) {
+      const key = this.normalizeAccount(shipment.CustCode);
+      const accountShipments = shipmentsByAccount.get(key) ?? [];
+      accountShipments.push(shipment);
+      shipmentsByAccount.set(key, accountShipments);
     }
-
-    const parsed = JSON.parse(response.JasonString || '[]') as unknown;
-    if (!Array.isArray(parsed)) throw new Error('Shipment results were not a JSON array.');
-    const shipments = parsed
-      .filter((shipment): shipment is Record<string, unknown> =>
-        typeof shipment === 'object' && shipment !== null && !Array.isArray(shipment),
-      )
-      .map((shipment) => this.normalizeManifestShipment(shipment));
 
     return accountNumbers.map((accountNumber) => {
       try {
-        const accountShipments = shipments.filter((shipment) =>
-          this.normalizeAccount(shipment.CustCode) === this.normalizeAccount(accountNumber),
-        );
-        return this.buildAccountScan(accountNumber, {
-          ...response,
-          JasonString: JSON.stringify(accountShipments),
-        });
+        return this.buildAccountScan(accountNumber, shipmentsByAccount.get(this.normalizeAccount(accountNumber)) ?? []);
       } catch (error) {
         return {
           accountNumber,
@@ -342,6 +320,24 @@ export class ShipmentAuditService {
           error: this.errorMessage(error),
         };
       }
+    });
+  }
+
+  private readManifestRows(response: SearchQueryResponse): SearchQueryAwb[] {
+    const description = response.Description?.trim() ?? '';
+    if (/^(?:records not found|no records(?: found)?|no data(?: found)?)\.?$/i.test(description)) return [];
+    if (String(response.Code).trim() !== '1' || description.toUpperCase() !== 'SUCCESS') {
+      throw new Error('Could not read the shipment list.');
+    }
+
+    if (typeof response.JasonString !== 'string') throw new Error('Could not read the shipment list.');
+    const rows: unknown = JSON.parse(response.JasonString.trim() || '[]');
+    if (!Array.isArray(rows)) throw new Error('Could not read the shipment list.');
+    return rows.map((row: unknown) => {
+      if (typeof row !== 'object' || row === null || Array.isArray(row)) throw new Error('Shipment details are incomplete.');
+      const shipment = this.normalizeManifestShipment(row as Record<string, unknown>);
+      if (!shipment.BookingRefNo || !shipment.CustCode) throw new Error('Shipment details are incomplete.');
+      return shipment;
     });
   }
 
@@ -422,6 +418,7 @@ export class ShipmentAuditService {
     awbNumber: string,
     packageId: number,
     shipment: SearchQueryAwb,
+    usageChange: number,
   ): void {
     const actedAt = this.localTimestamp();
     const notificationId = this.notificationId(accountNumber, 'api-awb-not-in-package', awbNumber);
@@ -436,6 +433,7 @@ export class ShipmentAuditService {
       action: 'external-awb-auto-assigned',
       issue: 'api-awb-not-in-package',
       packageId,
+      usageChange,
       awbDate: shipment.PickupReadyDate,
       shipmentCreatedAt: shipment.ShipmentCreatedAt,
       senderName: shipment.SendersName,
@@ -488,7 +486,8 @@ export class ShipmentAuditService {
       if (!result.success) continue;
       for (const notification of result.notifications) {
         currentIds.add(notification.id);
-        if (!byId.has(notification.id)) byId.set(notification.id, notification);
+        const previous = byId.get(notification.id);
+        if (!previous || previous.status === 'resolved') byId.set(notification.id, notification);
       }
     }
 
@@ -517,6 +516,7 @@ export class ShipmentAuditService {
     action: Exclude<ShipmentAuditAction['action'], 'matched-from-manifest' | 'external-awb-auto-assigned'>,
     packageId?: number,
     note = '',
+    usageChange?: number,
   ): void {
     const actedAt = this.localTimestamp();
     this.notifications.update((notifications) => notifications.map((entry) => entry.id === notification.id
@@ -531,6 +531,7 @@ export class ShipmentAuditService {
       issue: notification.issue,
       packageId,
       sourcePackageId: notification.sourcePackageId,
+      usageChange,
       awbDate: notification.awbDate,
       shipmentCreatedAt: notification.shipmentCreatedAt,
       senderName: notification.senderName,
@@ -594,11 +595,10 @@ export class ShipmentAuditService {
 
   private errorMessage(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
-      const body = error.error as { Description?: string } | null;
-      return body?.Description || error.message || 'SearchQuery request failed.';
+      if (error.status === 401 || error.status === 403) return 'The shipment service did not allow access.';
+      return 'The shipment service is temporarily unavailable.';
     }
-    if (error instanceof Error && error.message) return error.message;
-    return 'SearchQuery failed for this account.';
+    return 'The shipment list could not be verified.';
   }
 
   private readStorage<T>(key: string, fallback: T): T {

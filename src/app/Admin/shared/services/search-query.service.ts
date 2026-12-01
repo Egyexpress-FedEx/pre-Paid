@@ -1,13 +1,86 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map, throwError } from 'rxjs';
 import { customerUrlWorks } from '../../../bases/baseurl-customer';
-import { SearchQueryRequest, SearchQueryResponse, SearchQuerySqlRequest } from '../models/search-query.model';
+import { SearchQueryAwb, SearchQueryRequest, SearchQueryResponse, SearchQuerySqlRequest } from '../models/search-query.model';
 
 @Injectable({ providedIn: 'root' })
 export class SearchQueryService {
   private readonly http = inject(HttpClient);
   private readonly sharedAuditCredentials = { userId: 'test', userPwd: 'test' };
+
+  searchAccountShipmentsByBillDate(
+    userId: string,
+    userPwd: string,
+    accountNumber: string,
+    dateFrom: string,
+    dateTo: string,
+  ): Observable<SearchQueryAwb[]> {
+    const dateFormat = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dateFormat.test(dateFrom) || !dateFormat.test(dateTo) || dateFrom > dateTo) {
+      return throwError(() => new Error('Enter a valid shipment date range.'));
+    }
+
+    const safeAccountNumber = accountNumber.trim().replace(/'/g, "''");
+    const request: SearchQueryRequest = {
+      DataBase: null,
+      DateFrom: '',
+      DateTo: '',
+      SqlString: `SELECT AWBNo AS BookingRefNo, CONVERT(varchar, BillDate, 103) AS PickupReadyDate,
+        Consignee AS SendersName, AccountNo AS CustCode, Destination AS Origin, NoofPieces,
+        Weight AS ShipmentWeight, ShipperRef
+        FROM PreAlertAWB
+        WHERE BillDate >= CONVERT(date, '${dateFrom}', 23)
+          AND BillDate < DATEADD(day, 1, CONVERT(date, '${dateTo}', 23))
+          AND ISNULL(AccountNo, '') <> ''
+          AND AccountNo = '${safeAccountNumber}'
+        ORDER BY BillDate DESC, AWBNo DESC`,
+      UserID: userId,
+      UserPwd: userPwd,
+    };
+
+    return this.http.post<SearchQueryResponse>(customerUrlWorks.custUrl + 'SearchQuery', request).pipe(
+      map((response) => this.readAccountShipments(response, accountNumber)),
+    );
+  }
+
+  private readAccountShipments(response: SearchQueryResponse, accountNumber: string): SearchQueryAwb[] {
+    const description = response.Description?.trim() ?? '';
+    if (/^(?:no records(?: found)?|records not found|no data(?: found)?)\.?$/i.test(description)) return [];
+    if (String(response.Code).trim() !== '1' || description.toUpperCase() !== 'SUCCESS') {
+      throw new Error('The shipment search could not be completed.');
+    }
+
+    const rows: unknown = JSON.parse(response.JasonString?.trim() || '[]');
+    if (!Array.isArray(rows)) throw new Error('The shipment search returned an unexpected response.');
+
+    const accountKey = accountNumber.trim().toUpperCase();
+    const shipments: SearchQueryAwb[] = [];
+    for (const row of rows as unknown[]) {
+      if (typeof row !== 'object' || row === null || Array.isArray(row)) continue;
+
+      const fields = new Map(Object.entries(row).map(([key, value]) => [key.toLowerCase(), value]));
+      const read = (key: string): string => {
+        const value: unknown = fields.get(key.toLowerCase());
+        return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+      };
+      const awb = read('BookingRefNo');
+      const account = read('CustCode');
+      if (!awb || account.toUpperCase() !== accountKey) continue;
+
+      shipments.push({
+        BookingRefNo: awb,
+        CustCode: account,
+        PickupReadyDate: read('PickupReadyDate'),
+        SendersName: read('SendersName'),
+        Origin: read('Origin'),
+        NoofPieces: read('NoofPieces'),
+        ShipmentWeight: read('ShipmentWeight'),
+        ShipperRef: read('ShipperRef'),
+      });
+    }
+    return shipments;
+  }
 
   searchAccountShipments(
     userId: string,

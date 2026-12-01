@@ -1,7 +1,128 @@
-<app-admin-sidebar></app-admin-sidebar><main class="admin-list-page">
-  <header class="list-header"><div><a routerLink="/adminDashboard" class="back-link"><i class="fa-solid fa-arrow-left"></i> Back to overview</a><span class="page-kicker">PREPAID MANAGEMENT</span><h1>Packages</h1><p>Create shipment limits and assign them to registered customers.</p></div><button class="primary-button" type="button" (click)="showForm.set(!showForm())"><i class="fa-solid fa-plus"></i> Create package</button></header>
+<main class="register-page">
+  <header class="register-heading">
+    <div>
+      <h1>Packages</h1>
+      <p>Manage shipment allowances, usage and renewals.</p>
+    </div>
+    <button class="register-button register-button--primary" type="button" (click)="openAddPackage(addPackageDialog)">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add package
+    </button>
+  </header>
 
-  @if (showForm()) {<section class="form-panel"><div><span class="page-kicker">PACKAGE ALLOWANCE</span><h2>Add shipment allowance</h2><p>If the customer has an active package with shipments remaining, this limit will be added to the oldest open package. If all packages are full or closed, a new package will be created and shown separately. The total counts open packages only.</p></div><div class="form-grid"><label><span>Account number</span><select [ngModel]="selectedCustomerId()" (ngModelChange)="selectedCustomerId.set($event ? +$event : null)"><option [ngValue]="null">Select account number</option>@for (customer of data.customers(); track customer.id) {<option [ngValue]="customer.id">{{ customer.accountNumber }}</option>}</select></label><label><span>Shipment limit</span><input [ngModel]="shipmentLimit()" (ngModelChange)="shipmentLimit.set(+$event)" type="number" min="1" step="1" /></label><div class="form-actions"><button class="secondary-button" type="button" (click)="showForm.set(false)">Cancel</button><button class="primary-button" type="button" (click)="addPackage()">Apply shipment limit</button></div></div></section>}
+  <section class="register-panel" aria-labelledby="package-register-title">
+    <header class="register-panel-heading">
+      <div>
+        <h2 id="package-register-title">Package register</h2>
+        <p role="status">{{ filteredPackages().length }} of {{ data.packages().length }} packages</p>
+      </div>
+    </header>
+    <div class="register-filter-area">
+      <div class="register-status-filters" role="group" aria-label="Package status">
+        @for (option of statusOptions(); track option.label) {
+          <button type="button" [class.is-selected]="statusFilter() === option.label"
+            [attr.aria-pressed]="statusFilter() === option.label" (click)="statusFilter.set(option.label)">
+            {{ option.label }} <span>{{ option.count }}</span>
+          </button>
+        }
+      </div>
+      <div class="register-filters">
+        <label class="register-search">
+          <span>Account number</span>
+          <span class="register-search-input">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input class="form-control" [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)"
+              type="search" placeholder="Search account number" />
+          </span>
+        </label>
+        <button class="register-button" type="button" [disabled]="!searchTerm() && statusFilter() === 'All'" (click)="clearFilters()">Clear filters</button>
+      </div>
+    </div>
 
-  <section class="list-panel"><div class="list-toolbar"><div><h2>Created packages</h2><span>{{ data.packages().length }} packages registered</span></div><label class="list-search"><i class="fa-solid fa-magnifying-glass"></i><input [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)" type="search" placeholder="Search by account number" /></label></div><div class="responsive-table"><table><thead><tr><th>Account number</th><th>Shipment limit</th><th>Usage</th><th>Status</th><th>Created</th><th class="text-end">Action</th></tr></thead><tbody>@for (customerPackage of filteredPackages(); track customerPackage.id) {<tr><td><div class="person"><span><i class="fa-solid fa-hashtag"></i></span><strong>{{ customerAccount(customerPackage.customerId) }}</strong></div></td><td><strong class="limit-value">{{ customerPackage.shipmentLimit }} shipments</strong></td><td><div class="usage-cell"><div class="usage-label"><span>{{ customerPackage.usedShipments }} / {{ customerPackage.shipmentLimit }}</span><b>{{ progress(customerPackage.shipmentLimit, customerPackage.usedShipments) }}%</b></div><div class="progress-track"><span [style.width.%]="progress(customerPackage.shipmentLimit, customerPackage.usedShipments)" [class.progress-track__complete]="isCompleted(customerPackage.shipmentLimit, customerPackage.usedShipments)"></span></div><small>{{ isCompleted(customerPackage.shipmentLimit, customerPackage.usedShipments) ? 'Limit reached' : remaining(customerPackage.shipmentLimit, customerPackage.usedShipments) + ' remaining' }}</small></div></td><td><span class="status" [class.status--off]="!customerPackage.isActive || isCompleted(customerPackage.shipmentLimit, customerPackage.usedShipments)"><i class="fa-solid fa-circle"></i>{{ isCompleted(customerPackage.shipmentLimit, customerPackage.usedShipments) ? 'Closed' : (customerPackage.isActive ? 'Active' : 'Inactive') }}</span></td><td>{{ formatDate(customerPackage.createdAt) }}</td><td class="text-end"><div class="package-actions"><button class="renew-action" type="button" [disabled]="customerPackage.archived || !customerPackage.isActive || !isCompleted(customerPackage.shipmentLimit, customerPackage.usedShipments)" (click)="data.renewPackage(customerPackage.id)"><i class="fa-solid fa-arrows-rotate"></i> Renew</button><button class="table-action" [class.table-action--activate]="!customerPackage.isActive" type="button" [disabled]="customerPackage.archived" (click)="data.togglePackage(customerPackage.id)"><i class="fa-solid" [class.fa-toggle-on]="customerPackage.isActive" [class.fa-toggle-off]="!customerPackage.isActive"></i>{{ customerPackage.isActive ? 'Disable' : 'Activate' }}</button></div></td></tr>} @empty {<tr><td class="empty" colspan="6">No packages found.</td></tr>}</tbody></table></div></section>
+    <div class="table-responsive register-table-wrap" role="region" aria-label="Packages" tabindex="0">
+      <table class="table register-table mb-0">
+        <thead><tr>
+          <th scope="col">Package</th><th scope="col">Account number</th><th scope="col">Shipment usage</th>
+          <th scope="col">Status</th><th scope="col">Date created</th><th scope="col" class="text-end">Actions</th>
+        </tr></thead>
+        <tbody>
+          @for (entry of filteredPackages(); track entry.id) {
+            @let percent = progress(entry.shipmentLimit, entry.usedShipments);
+            <tr>
+              <th scope="row" class="register-identifier">{{ entry.label }}</th>
+              <td class="register-identifier">{{ entry.accountNumber || '—' }}</td>
+              <td>
+                <div class="register-usage">
+                  <div class="register-usage-heading">
+                    <strong>{{ entry.usedShipments }} / {{ entry.shipmentLimit }}</strong>
+                    <span>{{ remaining(entry.shipmentLimit, entry.usedShipments) }} left</span>
+                  </div>
+                  <div class="progress" role="progressbar" [attr.aria-label]="entry.label + ' shipment usage'"
+                    aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="percent">
+                    <div class="progress-bar" [class.is-closed]="entry.status !== 'Active'" [style.width.%]="percent"></div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span class="register-status" [class.register-status--active]="entry.status === 'Active'"
+                  [class.register-status--closed]="entry.status === 'Closed'"
+                  [class.register-status--renewed]="entry.status === 'Renewed'">{{ entry.status }}</span>
+              </td>
+              <td>{{ formatDate(entry.createdAt) }}</td>
+              <td>
+                @if (entry.archived) {
+                  <div class="text-end">—</div>
+                } @else {
+                  <div class="register-row-actions">
+                    @if (entry.status === 'Closed' && entry.isActive) {
+                      <button class="register-button register-button--small register-button--renew" type="button" (click)="data.renewPackage(entry.id)">
+                        <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Renew
+                      </button>
+                    }
+                    <button class="register-button register-button--small" type="button" (click)="data.togglePackage(entry.id)">
+                      {{ entry.isActive ? 'Disable' : 'Activate' }}
+                    </button>
+                  </div>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="register-empty">
+              {{ searchTerm() || statusFilter() !== 'All' ? 'No packages match these filters.' : 'No packages have been created.' }}
+            </td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
 </main>
+
+<dialog #addPackageDialog class="register-dialog" aria-labelledby="add-package-title">
+  <form (ngSubmit)="addPackage(addPackageDialog)" novalidate>
+    <header class="register-dialog-heading">
+      <h2 id="add-package-title">Add shipment allowance</h2>
+      <button type="button" class="btn-close" aria-label="Close" (click)="addPackageDialog.close()"></button>
+    </header>
+    <div class="register-dialog-body">
+      <p>The allowance is added to the oldest open package. If there is no open package, a new one is created.</p>
+      <label>
+        <span>Account number</span>
+        <select name="account" class="form-select" [ngModel]="selectedCustomerId()" (ngModelChange)="selectedCustomerId.set($event)" autofocus>
+          <option [ngValue]="null" disabled>Select account number</option>
+          @for (customer of data.customers(); track customer.id) {
+            <option [ngValue]="customer.id">{{ customer.accountNumber }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        <span>Shipment limit</span>
+        <input name="shipmentLimit" class="form-control" type="number" min="1" step="1"
+          [ngModel]="shipmentLimit()" (ngModelChange)="shipmentLimit.set($event)" />
+      </label>
+      @if (formError()) { <p class="register-error" role="alert">{{ formError() }}</p> }
+    </div>
+    <footer class="register-dialog-actions">
+      <button class="register-button" type="button" (click)="addPackageDialog.close()">Cancel</button>
+      <button class="register-button register-button--primary" type="submit">Add allowance</button>
+    </footer>
+  </form>
+</dialog>

@@ -46,14 +46,14 @@
 
     @if (customerState.customerPackages().length > 0) {
       <div class="package-grid">
-        @for (customerPackage of customerState.customerPackages(); track customerPackage.id; let index = $index) {
+        @for (customerPackage of customerState.customerPackages(); track customerPackage.id) {
           <button
             class="package-card"
             type="button"
-            [attr.aria-label]="'View details for package ' + (index + 1) + ', ' + customerPackage.usedShipments + ' of ' + customerPackage.shipmentLimit + ' shipments, ' + customerPackage.status"
+            [attr.aria-label]="'View details for ' + customerPackage.label + ', ' + customerPackage.usedShipments + ' of ' + customerPackage.shipmentLimit + ' shipments, ' + customerPackage.status"
             [class.package-card--closed]="customerPackage.status === 'Closed'"
             [class.package-card--inactive]="customerPackage.status === 'Inactive'"
-            (click)="openPackage(customerPackage.id, 'Package ' + (index + 1))">
+            (click)="openPackage(customerPackage.id, customerPackage.label)">
             <span class="package-card__top">
               <span class="package-card__icon" aria-hidden="true"><i class="fa-solid fa-box"></i></span>
               <span class="package-status" [class.package-status--closed]="customerPackage.status === 'Closed'" [class.package-status--inactive]="customerPackage.status === 'Inactive'">
@@ -63,7 +63,7 @@
 
             <span class="package-card__title">
               <span class="package-card__identity">
-                <strong>Package {{ index + 1 }}</strong>
+                <strong>{{ customerPackage.label }}</strong>
                 <span>Added {{ formatDate(customerPackage.createdAt) }}</span>
               </span>
               <strong>{{ customerPackage.usedShipments }}<span> / {{ customerPackage.shipmentLimit }}</span></strong>
@@ -72,7 +72,7 @@
             <span
               class="package-progress"
               role="progressbar"
-              [attr.aria-label]="'Package ' + (index + 1) + ' shipment usage'"
+              [attr.aria-label]="customerPackage.label + ' shipment usage'"
               aria-valuemin="0"
               [attr.aria-valuemax]="customerPackage.shipmentLimit"
               [attr.aria-valuenow]="customerPackage.usedShipments">

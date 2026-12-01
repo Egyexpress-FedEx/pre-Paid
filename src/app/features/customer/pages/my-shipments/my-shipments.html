@@ -1,0 +1,210 @@
+<div class="shipments-page">
+  <header class="page-heading">
+    <h1 id="my-shipments-title">My Shipments</h1>
+    <p>Find a shipment by AWB number or narrow the list by shipment date.</p>
+  </header>
+
+  <section class="shipments-panel" aria-labelledby="my-shipments-title">
+    <form class="shipment-filters" [formGroup]="filters" (ngSubmit)="searchShipments()">
+      <div class="filter-field filter-field--search">
+        <label for="shipment-awb-search">AWB number</label>
+        <div class="search-input">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <input
+            id="shipment-awb-search"
+            class="form-control"
+            type="search"
+            placeholder="Search by AWB number"
+            autocomplete="off"
+            formControlName="awb" />
+        </div>
+      </div>
+
+      <div class="filter-field">
+        <label for="shipment-date-from">From date</label>
+        <input id="shipment-date-from" class="form-control" type="date" formControlName="from" />
+      </div>
+
+      <div class="filter-field">
+        <label for="shipment-date-to">To date</label>
+        <input id="shipment-date-to" class="form-control" type="date" formControlName="to" />
+      </div>
+
+      <div class="filter-actions">
+        <button class="btn shipment-button search-button" type="submit"
+          [disabled]="!!dateRangeError() || loading() || printingManifest()">
+          @if (loading()) {
+            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            Searching…
+          } @else {
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            Search
+          }
+        </button>
+        <button class="btn shipment-button" type="button"
+          [disabled]="loading() || printingManifest() || !canResetFilters()" (click)="resetFilters()">
+          Reset filters
+        </button>
+      </div>
+
+      @if (dateRangeError(); as error) {
+        <p class="filter-error" role="alert">{{ error }}</p>
+      }
+    </form>
+
+    <div class="results-toolbar">
+      <h2>Shipment results</h2>
+      <div class="result-actions">
+        @if (selectedAwbs().size) {
+          <span class="selection-count" role="status">{{ selectedAwbs().size }} selected for manifest</span>
+        }
+        <button class="btn shipment-button excel-button" type="button"
+          [disabled]="loading() || visibleShipments().length === 0"
+          title="Export all matching shipments" (click)="exportShipments()">
+          <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
+          Export Excel
+        </button>
+        <button class="btn shipment-button manifest-button" type="button"
+          [disabled]="loading() || printingManifest() || selectedAwbs().size === 0"
+          (click)="printManifest()">
+          @if (printingManifest()) {
+            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            Preparing manifest…
+          } @else {
+            <i class="fa-solid fa-print" aria-hidden="true"></i>
+            Print Manifest
+          }
+        </button>
+      </div>
+    </div>
+
+    @if (manifestError(); as error) {
+      <p class="manifest-error" role="alert">
+        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+        {{ error }}
+      </p>
+    }
+
+    <div class="table-responsive shipments-table-wrap" role="region" aria-label="Shipment results"
+      [attr.aria-busy]="loading()" tabindex="0">
+      <table class="table shipments-table mb-0" aria-label="Shipments">
+        <thead>
+          <tr>
+            <th scope="col">AWB number</th>
+            <th scope="col">Recipient</th>
+            <th scope="col">Destination</th>
+            <th scope="col">Shipment date</th>
+            <th scope="col">Pieces</th>
+            <th scope="col">Weight (kg)</th>
+            <th scope="col">Shipper reference</th>
+            <th scope="col" class="package-column">Source</th>
+            <th scope="col" class="selection-column">
+              <label class="select-all" title="Select all matching shipments across every page">
+                <input #selectAll class="form-check-input shipment-checkbox" type="checkbox"
+                  aria-label="Select all matching shipments across every page"
+                  [checked]="allShipmentsSelected()"
+                  [indeterminate]="selectedAwbs().size > 0 && !allShipmentsSelected()"
+                  [disabled]="printingManifest() || visibleShipments().length === 0"
+                  (change)="selectAllShipments(selectAll.checked)" />
+                <span>All</span>
+              </label>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (shipment of pageShipments(); track shipment.BookingRefNo) {
+            <tr [class.shipment-selected]="selectedAwbs().has(shipment.BookingRefNo)">
+              <th scope="row" class="shipment-awb">{{ shipment.BookingRefNo }}</th>
+              <td>{{ shipment.SendersName || '—' }}</td>
+              <td>{{ shipment.Origin || '—' }}</td>
+              <td>{{ shipment.PickupReadyDate || '—' }}</td>
+              <td>{{ shipment.NoofPieces || '—' }}</td>
+              <td>{{ shipment.ShipmentWeight || '—' }}</td>
+              <td>{{ shipment.ShipperRef || '—' }}</td>
+              <td class="package-column">
+                <span class="package-label" [class.package-label--external]="!shipment.packageLabel">
+                  {{ shipment.packageLabel ?? outSourceLabel }}
+                </span>
+              </td>
+              <td class="selection-column">
+                <input #selectAwb class="form-check-input shipment-checkbox" type="checkbox"
+                  [attr.aria-label]="'Select AWB ' + shipment.BookingRefNo + ' for the manifest'"
+                  [checked]="selectedAwbs().has(shipment.BookingRefNo)"
+                  [disabled]="printingManifest()"
+                  (change)="selectShipment(shipment.BookingRefNo, selectAwb.checked)" />
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (searchError(); as error) {
+      <div class="shipments-empty" role="alert">
+        <h2>{{ error }}</h2>
+      </div>
+    } @else if (loading()) {
+      <div class="shipments-empty" role="status">
+        <h2>Loading shipments…</h2>
+      </div>
+    } @else if (!visibleShipments().length) {
+      <div class="shipments-empty" role="status">
+        <span class="shipments-empty__icon" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
+        @if (hasSearched()) {
+          <h2>No matching shipments</h2>
+          <p>Try another AWB number or date range.</p>
+        } @else {
+          <h2>Search for shipments</h2>
+          <p>Choose a date range and select Search.</p>
+        }
+      </div>
+    } @else {
+      <footer class="shipments-pagination">
+        <span role="status">Showing {{ pageStart() + 1 }}–{{ pageEnd() }} of {{ visibleShipments().length }} shipments</span>
+        @if (pageCount() > 1) {
+          <nav class="pagination-controls" aria-label="Shipment results pages">
+            <button class="btn shipment-button" type="button" [disabled]="currentPage() === 1"
+              (click)="goToPage(currentPage() - 1)">
+              <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+              Previous
+            </button>
+            <span class="page-position">Page {{ currentPage() }} of {{ pageCount() }}</span>
+            <button class="btn shipment-button" type="button" [disabled]="currentPage() === pageCount()"
+              (click)="goToPage(currentPage() + 1)">
+              Next
+              <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+            </button>
+          </nav>
+        }
+      </footer>
+    }
+  </section>
+</div>
+
+<dialog #manifestDialog class="manifest-dialog" aria-labelledby="manifest-preview-title"
+  (close)="releaseManifestPreview()">
+  <header class="manifest-dialog-header">
+    <i class="fa-solid fa-file-pdf manifest-dialog-icon" aria-hidden="true"></i>
+    <div>
+      <h2 id="manifest-preview-title">Shipment manifest</h2>
+      @if (manifestPreview(); as preview) {
+        <p>{{ preview.number }} · {{ preview.shipmentCount }} {{ preview.shipmentCount === 1 ? 'shipment' : 'shipments' }}</p>
+      }
+    </div>
+    <form method="dialog">
+      <button class="btn-close" type="submit" aria-label="Close manifest preview"></button>
+    </form>
+  </header>
+
+  @if (manifestPreview(); as preview) {
+    <iframe class="manifest-frame" [src]="preview.previewUrl" title="Shipment manifest PDF preview"></iframe>
+    <footer class="manifest-dialog-footer">
+      <a class="btn shipment-button" [href]="preview.url" target="_blank" rel="noopener">
+        Open PDF <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+      </a>
+      <a class="btn shipment-button search-button" [href]="preview.url" [download]="preview.fileName">
+        <i class="fa-solid fa-download" aria-hidden="true"></i> Download PDF
+      </a>
+    </footer>
+  }
+</dialog>

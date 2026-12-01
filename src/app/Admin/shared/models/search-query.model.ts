@@ -63,6 +63,7 @@ export interface ShipmentAuditAction {
   issue?: ShipmentAuditIssue;
   packageId?: number;
   sourcePackageId?: number;
+  usageChange?: number;
   awbDate?: string;
   shipmentCreatedAt?: string;
   senderName?: string;

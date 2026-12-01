@@ -1,0 +1,132 @@
+<main class="print-awb-page">
+  <header class="page-heading">
+    <div>
+      <span class="page-heading__eyebrow">SHIPMENT TOOLS</span>
+      <h1>Print AWB</h1>
+      <p>Enter the AWB number and select the layout for your shipment document.</p>
+    </div>
+    <span class="page-heading__tag"><i class="fa-solid fa-print" aria-hidden="true"></i> Shipment label</span>
+  </header>
+
+  <section class="print-workspace" aria-labelledby="print-form-title">
+    <form class="print-form-panel" [formGroup]="form" (ngSubmit)="printAwb()" novalidate>
+      <div class="panel-heading">
+        <span class="panel-heading__icon" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span>
+        <div>
+          <span class="panel-heading__eyebrow">AWB DOCUMENT</span>
+          <h2 id="print-form-title">Shipment details</h2>
+        </div>
+      </div>
+
+      <div class="form-fields">
+        <label class="form-field" for="batch-number">
+          <span>AWB number <b aria-hidden="true">*</b></span>
+          <span class="input-wrap" [class.input-wrap--invalid]="controlInvalid(form.controls.batchNumber)">
+            <i class="fa-solid fa-barcode" aria-hidden="true"></i>
+            <input id="batch-number" name="batchNumber" type="text" formControlName="batchNumber" placeholder="e.g. 5371383T1" autocomplete="off" [attr.aria-invalid]="controlInvalid(form.controls.batchNumber)" aria-describedby="batch-help batch-error" />
+          </span>
+          <small id="batch-help">Enter the AWB number exactly as shown in your shipment details.</small>
+          <small id="batch-error" class="field-error" [class.field-error--visible]="controlInvalid(form.controls.batchNumber)">Enter an AWB number.</small>
+        </label>
+
+        <label class="form-field" for="print-format">
+          <span>Print format <b aria-hidden="true">*</b></span>
+          <span class="select-wrap" [class.select-wrap--invalid]="controlInvalid(form.controls.reportFile)">
+            <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
+            <select id="print-format" name="printFormat" formControlName="reportFile" [attr.aria-invalid]="controlInvalid(form.controls.reportFile)" aria-describedby="format-help format-error">
+              <option value="" disabled>Select a format</option>
+              @for (format of printFormats; track format.report) {
+                <option [value]="format.report">{{ format.label }}</option>
+              }
+            </select>
+            <i class="fa-solid fa-chevron-down select-wrap__chevron" aria-hidden="true"></i>
+          </span>
+          <small id="format-help">Choose the layout for your shipment label.</small>
+          <small id="format-error" class="field-error" [class.field-error--visible]="controlInvalid(form.controls.reportFile)">Choose a print format.</small>
+        </label>
+      </div>
+
+      @if (printError()) {
+        <div class="print-error" role="alert">
+          <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+          <span>{{ printError() }}</span>
+        </div>
+      }
+
+      <div class="form-actions">
+        <span><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Both fields are required.</span>
+        <button type="submit" class="print-button" [disabled]="isPrinting()">
+          @if (isPrinting()) {
+            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            Checking AWB &amp; preparing preview…
+          } @else {
+            <i class="fa-solid fa-print" aria-hidden="true"></i>
+            Preview AWB
+          }
+        </button>
+      </div>
+
+      @if (reportDocument() && !previewOpen()) {
+        <div class="document-ready" role="status">
+          <span class="document-ready__icon"><i class="fa-solid fa-file-circle-check" aria-hidden="true"></i></span>
+          <div class="document-ready__copy">
+            <strong>AWB is ready</strong>
+            <small>{{ printedBatchNumber() }} · {{ formatLabel(printedReportFile()) }}</small>
+          </div>
+          <button type="button" class="ready-action" (click)="showPreview()">Preview</button>
+          <button type="button" class="ready-action ready-action--primary" (click)="downloadPdf()"><i class="fa-solid fa-download" aria-hidden="true"></i> Download</button>
+        </div>
+      }
+    </form>
+
+    <aside class="print-side-panel" aria-label="Print steps">
+      <div class="side-panel__heading">
+        <span class="side-panel__eyebrow">PRINT GUIDE</span>
+        <span class="side-panel__count">3 steps</span>
+      </div>
+      <h2>Print your AWB</h2>
+      <p>Follow these steps to preview and save your shipment document.</p>
+
+      <ol class="print-steps">
+        <li><span class="print-step__number">1</span><div><strong>Enter AWB number</strong><small>Use the number shown in your shipment record.</small></div></li>
+        <li><span class="print-step__number">2</span><div><strong>Choose print format</strong><small>Select the label layout you need.</small></div></li>
+        <li><span class="print-step__number">3</span><div><strong>Preview and download</strong><small>Review the PDF, then save it.</small></div></li>
+      </ol>
+
+      <div class="side-panel__note">
+        <i class="fa-solid fa-lock" aria-hidden="true"></i>
+        <span>Your sign-in details are used automatically and stay off the form.</span>
+      </div>
+    </aside>
+  </section>
+</main>
+
+@if (reportDocument(); as reportUrl) {
+  @if (previewOpen()) {
+    <div class="preview-backdrop">
+      <section class="preview-dialog" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+        <header class="preview-dialog__header">
+          <div class="preview-dialog__heading">
+            <span class="preview-dialog__icon"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i></span>
+            <div>
+              <span class="preview-dialog__eyebrow">AWB PREVIEW</span>
+              <h2 id="preview-title">Shipment document</h2>
+              <p><strong>{{ printedBatchNumber() }}</strong><span>{{ formatLabel(printedReportFile()) }}</span></p>
+            </div>
+          </div>
+          <button class="preview-close" type="button" aria-label="Close preview" (click)="closePreview()"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </header>
+
+        <iframe class="preview-frame" [src]="reportUrl" title="Airway bill PDF preview"></iframe>
+
+        <footer class="preview-dialog__footer">
+          <span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Preview the document before downloading.</span>
+          <div>
+            <button class="preview-button preview-button--quiet" type="button" (click)="closePreview()">Close</button>
+            <button class="preview-button" type="button" (click)="downloadPdf()"><i class="fa-solid fa-download" aria-hidden="true"></i> Download PDF</button>
+          </div>
+        </footer>
+      </section>
+    </div>
+  }
+}

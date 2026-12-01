@@ -1,9 +1,6 @@
-<app-admin-sidebar />
-
 <main class="activity-page">
   <header class="activity-page__header">
     <div>
-      <span class="activity-page__eyebrow">ADMINISTRATION</span>
       <h1>Activity log</h1>
       <p>See shipment reviews and package updates for your customer accounts.</p>
     </div>
@@ -38,7 +35,7 @@
     @if (audit.checkErrors().length > 0) {
       <div class="activity-errors" role="status">
         <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-        <span>{{ audit.checkErrors().length }} account(s) could not be reviewed. Open the Overview notifications for more information.</span>
+        <span>Some accounts could not be checked. Open the notification bell for details.</span>
       </div>
     }
 
@@ -49,18 +46,27 @@
         </thead>
         <tbody>
           @for (entry of filteredRows(); track entry.id) {
-            <tr class="activity-row" tabindex="0" [attr.aria-label]="'Open details for ' + entry.title + ', shipment bill ' + entry.awbNumber" (click)="openDetails(entry)" (keydown.enter)="openDetails(entry)">
+            <tr #activityRow class="activity-row" (click)="openDetails(entry, activityRow)">
               <td>
                 <div class="activity-event">
-                  <strong>{{ entry.title }}</strong>
-                  <small>{{ entry.source }}@if (entry.note) { · {{ entry.note }}}</small>
+                  <button type="button" class="activity-view"
+                    [attr.aria-label]="'View details for ' + entry.title + ', AWB ' + entry.awbNumber">
+                    {{ entry.title }}
+                  </button>
+                  <small>{{ entry.source }}</small>
                 </div>
               </td>
               <td><span class="activity-mono">{{ entry.accountNumber }}</span></td>
               <td><span class="activity-awb">{{ entry.awbNumber }}</span></td>
-              <td>{{ entry.packageId ? '#' + entry.packageId : '—' }}</td>
+              <td>{{ packageLabel(entry.accountNumber, entry.packageId) || '—' }}</td>
               <td class="activity-time">{{ formatTimestamp(entry.eventAt) }}</td>
-              <td><span class="activity-status" [class.activity-status--warning]="entry.tone === 'warning'" [class.activity-status--success]="entry.tone === 'success'" [class.activity-status--neutral]="entry.tone === 'neutral'">{{ entry.status }}</span></td>
+              <td>
+                <div class="activity-result">
+                  <span class="activity-status" [class.activity-status--warning]="entry.tone === 'warning'"
+                    [class.activity-status--success]="entry.tone === 'success'" [class.activity-status--neutral]="entry.tone === 'neutral'">{{ entry.status }}</span>
+                  <i class="fa-solid fa-chevron-right activity-row-arrow" aria-hidden="true"></i>
+                </div>
+              </td>
             </tr>
           } @empty {
             <tr><td colspan="6">
@@ -82,36 +88,48 @@
   </section>
 </main>
 
-@if (selectedRow(); as selected) {
-  <div class="activity-detail-backdrop" role="presentation" (click)="closeDetails()">
-    <section
-      class="activity-detail-dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="activity-detail-title"
-      (click)="$event.stopPropagation()">
-      <header class="activity-detail-dialog__header">
-        <span class="activity-detail-dialog__icon" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></span>
-        <button class="activity-detail-dialog__close" type="button" aria-label="Close activity details" (click)="closeDetails()">
-          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-        </button>
-        <span class="activity-page__eyebrow">ACTIVITY DETAILS</span>
-        <h2 id="activity-detail-title">{{ selected.title }}</h2>
-        <p>{{ selected.source }} · {{ selected.status }}</p>
-      </header>
-
-      <dl class="activity-detail-list">
-        @for (detail of selectedDetails(); track detail.label) {
-          <div class="activity-detail-list__item" [class.activity-detail-list__item--wide]="detail.label === 'What happened' || detail.label === 'Event' || detail.label === 'Administrator note'">
-            <dt>{{ detail.label }}</dt>
-            <dd>{{ detail.value }}</dd>
-          </div>
-        }
-      </dl>
-
-      <footer class="activity-detail-dialog__footer">
-        <button type="button" (click)="closeDetails()">Done</button>
-      </footer>
-    </section>
-  </div>
-}
+<dialog #detailsDialog class="review-dialog" aria-labelledby="activity-detail-title" (close)="closeDetails()">
+  <header class="review-dialog-header">
+    <div>
+      @if (selectedRow(); as selected) {
+        <span class="activity-status" [class.activity-status--warning]="selected.tone === 'warning'"
+          [class.activity-status--success]="selected.tone === 'success'">{{ selected.status }}</span>
+      }
+      <h2 id="activity-detail-title">{{ selectedRow()?.title ?? 'Activity details' }}</h2>
+      <p>{{ selectedSummary() }}</p>
+    </div>
+    <button class="btn-close" type="button" aria-label="Close activity details" (click)="detailsDialog.close()"></button>
+  </header>
+  @if (selectedRow(); as selected) {
+    <dl class="review-key-facts">
+      <div><dt>Account</dt><dd>{{ selected.accountNumber }}</dd></div>
+      <div><dt>AWB number</dt><dd>{{ selected.awbNumber }}</dd></div>
+      <div><dt>Package</dt><dd>{{ packageLabel(selected.accountNumber, selected.packageId) || 'Unassigned' }}</dd></div>
+      @if (selected.usageChange !== undefined) {
+        <div>
+          <dt>Package usage change</dt>
+          <dd [class.review-change--increase]="selected.usageChange > 0">
+            @if (selected.usageChange === 0) { No change }
+            @else { {{ selected.usageChange > 0 ? '+' : '−' }}{{ selected.usageChange > 0 ? selected.usageChange : -selected.usageChange }} shipment }
+          </dd>
+        </div>
+      }
+    </dl>
+    @for (section of selectedDetails(); track section.title) {
+      <section class="review-detail-section">
+        <h3>{{ section.title }}</h3>
+        <dl>
+          @for (detail of section.details; track detail.label) {
+            <div [class.review-note]="detail.label === 'Administrator note'">
+              <dt>{{ detail.label }}</dt>
+              <dd>{{ detail.value }}</dd>
+            </div>
+          }
+        </dl>
+      </section>
+    }
+    <footer class="review-dialog-footer">
+      <button class="btn btn-outline-secondary" type="button" (click)="detailsDialog.close()">Done</button>
+    </footer>
+  }
+</dialog>

@@ -1,39 +1,128 @@
-<app-admin-sidebar></app-admin-sidebar><main class="admin-list-page">
-  <header class="list-header"><div><a routerLink="/adminDashboard" class="back-link"><i class="fa-solid fa-arrow-left"></i> Back to overview</a><span class="page-kicker">CUSTOMER MANAGEMENT</span><h1>Customers</h1><p>Add and manage customers eligible for prepaid packages.</p></div><button class="primary-button" type="button" (click)="showForm.set(!showForm())"><i class="fa-solid fa-plus"></i> Add customer</button></header>
-
-  @if (showForm()) {<section class="form-panel"><div><span class="page-kicker">NEW CUSTOMER</span><h2>Add customer account</h2><p>The account number will be available when creating a package.</p></div><div class="form-grid"><label><span>Account number</span><input [ngModel]="accountNumber()" (ngModelChange)="accountNumber.set($event)" type="text" placeholder="e.g. EGX-100300" /></label><div class="form-actions"><button class="secondary-button" type="button" (click)="showForm.set(false)">Cancel</button><button class="primary-button" type="button" (click)="addCustomer()">Save customer</button></div></div></section>}
-
-  <section class="list-panel">
-    <div class="list-toolbar">
-      <div class="list-toolbar__heading">
-        <h2>Customer accounts</h2>
-        <span>Showing {{ filteredCustomers().length }} of {{ data.customers().length }} accounts</span>
-      </div>
-      <div class="customer-toolbar-controls">
-        <div class="customer-date-filters" aria-label="Filter customers by added date">
-          <label><span>From</span><input [ngModel]="dateFrom()" (ngModelChange)="dateFrom.set($event)" type="date" aria-label="Added from date" /></label>
-          <label><span>To</span><input [ngModel]="dateTo()" (ngModelChange)="dateTo.set($event)" type="date" aria-label="Added to date" /></label>
-          <button class="clear-date-filter" type="button" aria-label="Clear date filter" title="Clear date filter" [disabled]="!dateFrom() && !dateTo()" (click)="clearDateFilter()"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>
-        </div>
-        <label class="list-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)" type="search" placeholder="Search by account number" /></label>
-        <button class="excel-export-button" type="button" [disabled]="isDateRangeInvalid() || filteredCustomers().length === 0" (click)="exportCustomers()"><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Export Excel</button>
-      </div>
+<main class="register-page">
+  <header class="register-heading">
+    <div>
+      <h1>Customers</h1>
+      <p>Manage the accounts that can use prepaid packages.</p>
     </div>
-    @if (isDateRangeInvalid()) {
-      <p class="date-range-error" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> The start date must be on or before the end date.</p>
-    }
-    <div class="responsive-table"><table><thead><tr><th>Account number</th><th>Status</th><th>Added</th><th class="text-end">Action</th></tr></thead><tbody>@for (customer of filteredCustomers(); track customer.id) {<tr><td><div class="person"><span><i class="fa-solid fa-hashtag"></i></span><strong>{{ customer.accountNumber }}</strong></div></td><td><span class="status" [class.status--off]="!customer.isActive"><i class="fa-solid fa-circle"></i>{{ customer.isActive ? 'Active' : 'Inactive' }}</span></td><td>{{ formatDate(customer.createdAt) }}</td><td class="text-end"><div class="table-actions"><button class="table-action" [class.table-action--activate]="!customer.isActive" type="button" (click)="data.toggleCustomer(customer.id)"><i class="fa-solid" [class.fa-toggle-on]="customer.isActive" [class.fa-toggle-off]="!customer.isActive"></i>{{ customer.isActive ? 'Disable' : 'Activate' }}</button><button class="delete-action" type="button" aria-label="Delete account" title="Delete account" (click)="requestDelete(customer.id, customer.accountNumber)"><i class="fa-regular fa-trash-can"></i></button></div></td></tr>} @empty {<tr><td class="empty" colspan="4">No customers found.</td></tr>}</tbody></table></div>
+    <button class="register-button register-button--primary" type="button" (click)="openAddCustomer(addCustomerDialog)">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add customer
+    </button>
+  </header>
+
+  <section class="register-panel" aria-labelledby="customer-accounts-title">
+    <header class="register-panel-heading">
+      <div>
+        <h2 id="customer-accounts-title">Customer accounts</h2>
+        <p role="status">{{ filteredCustomers().length }} of {{ data.customers().length }} accounts</p>
+      </div>
+      <button class="register-button register-button--excel" type="button"
+        [disabled]="filteredCustomers().length === 0" (click)="exportCustomers()">
+        <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Export Excel
+      </button>
+    </header>
+
+    <div class="register-filter-area">
+      <div class="register-status-filters" role="group" aria-label="Customer status">
+        @for (option of statusOptions(); track option.label) {
+          <button type="button" [class.is-selected]="statusFilter() === option.label"
+            [attr.aria-pressed]="statusFilter() === option.label" (click)="statusFilter.set(option.label)">
+            {{ option.label }} <span>{{ option.count }}</span>
+          </button>
+        }
+      </div>
+      <div class="register-filters">
+        <label class="register-search">
+          <span>Account number</span>
+          <span class="register-search-input">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input class="form-control" [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)"
+              type="search" placeholder="Search account number" />
+          </span>
+        </label>
+        <label>
+          <span>Added from</span>
+          <input class="form-control" [ngModel]="dateFrom()" (ngModelChange)="dateFrom.set($event)" type="date" />
+        </label>
+        <label>
+          <span>Added to</span>
+          <input class="form-control" [ngModel]="dateTo()" (ngModelChange)="dateTo.set($event)" type="date" />
+        </label>
+        <button class="register-button" type="button" [disabled]="!hasFilters()" (click)="clearFilters()">Clear filters</button>
+      </div>
+      @if (isDateRangeInvalid()) {
+        <p class="register-error" role="alert">The end date must be on or after the start date.</p>
+      }
+    </div>
+
+    <div class="table-responsive register-table-wrap" role="region" aria-label="Customer accounts" tabindex="0">
+      <table class="table register-table mb-0">
+        <thead><tr>
+          <th scope="col">Account number</th><th scope="col">Status</th><th scope="col">Date added</th><th scope="col" class="text-end">Actions</th>
+        </tr></thead>
+        <tbody>
+          @for (customer of filteredCustomers(); track customer.id) {
+            <tr>
+              <th scope="row" class="register-identifier">{{ customer.accountNumber }}</th>
+              <td><span class="register-status" [class.register-status--active]="customer.isActive">{{ customer.isActive ? 'Active' : 'Inactive' }}</span></td>
+              <td>{{ formatDate(customer.createdAt) }}</td>
+              <td>
+                <div class="register-row-actions">
+                  <button class="register-button register-button--small" type="button" (click)="data.toggleCustomer(customer.id)"
+                    [attr.aria-label]="(customer.isActive ? 'Disable account ' : 'Activate account ') + customer.accountNumber">
+                    {{ customer.isActive ? 'Disable' : 'Activate' }}
+                  </button>
+                  <button class="register-button register-button--small register-button--danger-outline" type="button"
+                    [attr.aria-label]="'Delete account ' + customer.accountNumber"
+                    (click)="requestDelete(customer.id, customer.accountNumber, deleteDialog)">
+                    <i class="fa-regular fa-trash-can" aria-hidden="true"></i> Delete
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="4" class="register-empty">
+              @if (isDateRangeInvalid()) { Fix the date range to see results. }
+              @else if (hasFilters()) { No accounts match these filters. }
+              @else { No customer accounts have been added. }
+            </td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
   </section>
 </main>
 
-@if (pendingDelete(); as account) {
-  <div class="delete-modal-backdrop" role="presentation" (click)="pendingDelete.set(null)">
-    <section class="delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" (click)="$event.stopPropagation()">
-      <div class="delete-modal__icon"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></div>
-      <h2 id="delete-title">Delete account?</h2>
-      <p>Are you sure you want to delete account <strong>{{ account.accountNumber }}</strong>?</p>
-      <div class="delete-modal__warning"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Deleting this account will also remove all packages linked to it.</span></div>
-      <div class="delete-modal__actions"><button class="secondary-button" type="button" (click)="pendingDelete.set(null)">Cancel</button><button class="danger-button" type="button" (click)="confirmDelete()">Delete account</button></div>
-    </section>
+<dialog #addCustomerDialog class="register-dialog" aria-labelledby="add-customer-title">
+  <form (ngSubmit)="addCustomer(addCustomerDialog)" novalidate>
+    <header class="register-dialog-heading">
+      <h2 id="add-customer-title">Add customer</h2>
+      <button type="button" class="btn-close" aria-label="Close" (click)="addCustomerDialog.close()"></button>
+    </header>
+    <div class="register-dialog-body">
+      <label>
+        <span>Account number</span>
+        <input name="accountNumber" class="form-control" [ngModel]="accountNumber()" (ngModelChange)="accountNumber.set($event)"
+          type="text" autocomplete="off" placeholder="Enter the customer account number" autofocus />
+      </label>
+      @if (formError()) { <p class="register-error" role="alert">{{ formError() }}</p> }
+    </div>
+    <footer class="register-dialog-actions">
+      <button class="register-button" type="button" (click)="addCustomerDialog.close()">Cancel</button>
+      <button class="register-button register-button--primary" type="submit">Save customer</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog #deleteDialog class="register-dialog" aria-labelledby="delete-title" (close)="pendingDelete.set(null)">
+  <header class="register-dialog-heading">
+    <h2 id="delete-title">Delete customer account?</h2>
+    <button type="button" class="btn-close" aria-label="Close" (click)="deleteDialog.close()"></button>
+  </header>
+  <div class="register-dialog-body">
+    <p>Deleting <strong>{{ pendingDelete()?.accountNumber }}</strong> also removes its packages and the shipment records linked to them in this portal.</p>
   </div>
-}
+  <footer class="register-dialog-actions">
+    <button type="button" class="register-button" (click)="deleteDialog.close()" autofocus>Cancel</button>
+    <button type="button" class="register-button register-button--danger" (click)="confirmDelete(deleteDialog)">Delete account</button>
+  </footer>
+</dialog>

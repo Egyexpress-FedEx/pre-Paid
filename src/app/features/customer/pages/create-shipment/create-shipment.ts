@@ -6,6 +6,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { EMPTY, Subject, catchError, concatMap, exhaustMap, finalize, map, of, startWith, tap, throwError } from 'rxjs';
 import { AdminDataService } from '../../../../Admin/shared/services/admin-data.service';
+import { ShipmentAuditService } from '../../../../Admin/shared/services/shipment-audit.service';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { CityResponse } from '../../interface/city';
 import { createRequest } from '../../interface/createshipment';
@@ -48,6 +49,7 @@ export class CreateShipmentPage implements OnInit {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
   private readonly adminData = inject(AdminDataService);
+  private readonly shipmentAudit = inject(ShipmentAuditService);
   private readonly masterListService = inject(CustomerMasterListService);
   private readonly shipmentService = inject(CustomerShipmentService);
   private readonly printAwbService = inject(CustomerPrintAwbService);
@@ -70,6 +72,7 @@ export class CreateShipmentPage implements OnInit {
   protected readonly accountDetailsLoading = signal(false);
   protected readonly accountDetailsError = signal('');
   protected readonly isSubmitting = signal(false);
+  protected readonly checkingAllowance = signal(false);
   protected readonly submitError = signal('');
   protected readonly printError = signal('');
   protected readonly successAwb = signal('');
@@ -395,10 +398,25 @@ export class CreateShipmentPage implements OnInit {
     this.shipmentSubmissions.pipe(
       exhaustMap((submission) => {
         this.isSubmitting.set(true);
+        this.checkingAllowance.set(true);
         this.submitError.set('');
         this.printError.set('');
 
-        return this.shipmentService.createShipment(submission.request).pipe(
+        return this.shipmentAudit.checkAccountNow(submission.accountNumber).pipe(
+          concatMap((check) => {
+            this.checkingAllowance.set(false);
+            if (!check.success) {
+              return throwError(() => new Error('We could not confirm your remaining shipments. Try again before creating a shipment.'));
+            }
+            if (!this.adminData.hasAvailablePackage(submission.accountNumber)) {
+              const message = check.externalShipmentsCounted > 0
+                ? 'Shipments created in another portal used up your remaining allowance. If you have a problem, contact the administrator.'
+                : 'Your package has no shipments remaining. Contact the administrator to add a package.';
+              return throwError(() => new Error(message));
+            }
+
+            return this.shipmentService.createShipment(submission.request);
+          }),
           concatMap((response) => {
             if (!this.responseSucceeded(response)) {
               return throwError(() => new Error(response.Description || response.Notes || 'The shipment could not be created.'));
@@ -433,7 +451,10 @@ export class CreateShipmentPage implements OnInit {
             this.submitError.set(this.readApiError(error, 'The shipment could not be created. Please try again.'));
             return EMPTY;
           }),
-          finalize(() => this.isSubmitting.set(false)),
+          finalize(() => {
+            this.checkingAllowance.set(false);
+            this.isSubmitting.set(false);
+          }),
         );
       }),
       takeUntilDestroyed(this.destroyRef),

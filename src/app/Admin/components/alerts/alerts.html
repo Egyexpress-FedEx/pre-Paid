@@ -1,18 +1,15 @@
-<app-admin-sidebar />
-
 <main class="alerts-page">
   <header class="alerts-header">
     <div>
-      <span class="alerts-eyebrow">ADMINISTRATION</span>
       <h1>Alerts</h1>
-      <p>Only accounts whose user access does not match their available packages appear here.</p>
+      <p>Review accounts with a shipping access problem.</p>
     </div>
     <div class="alerts-header__actions">
       <button class="alerts-button alerts-button--quiet" type="button" [disabled]="anyBusy() || accountStatus.alertCount() === 0" (click)="checkAll()">
-        <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Check again
+        <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Check access
       </button>
       <button class="alerts-button" type="button" [disabled]="anyBusy() || accountStatus.alertCount() === 0" (click)="retryAll()">
-        <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Retry updates
+        <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Retry access updates
       </button>
     </div>
   </header>
@@ -20,7 +17,6 @@
   <section class="alerts-summary" aria-label="Accounts requiring attention">
     <div class="alerts-summary__icon"><i class="fa-solid fa-bell" aria-hidden="true"></i></div>
     <div><span>Accounts needing attention</span><strong>{{ accountStatus.alertCount() }}</strong></div>
-    <p>Accounts disappear from this list as soon as all their users have the expected status.</p>
   </section>
 
   <section class="alerts-panel" aria-labelledby="alerts-list-title">
@@ -47,7 +43,7 @@
               <td>
                 <span class="alerts-status" [class.alerts-status--active]="alert.requestedStatus === 'active'">
                   <i class="fa-solid" [class.fa-circle-check]="alert.requestedStatus === 'active'" [class.fa-lock]="alert.requestedStatus === 'inactive'" aria-hidden="true"></i>
-                  {{ alert.requestedStatus === 'active' ? 'Users should be active' : 'Users should be inactive' }}
+                  {{ alert.requestedStatus === 'active' ? 'Shipping allowed' : 'Shipping blocked' }}
                 </span>
               </td>
               <td>
@@ -62,7 +58,7 @@
               <td>
                 <div class="alerts-row-actions">
                   <button type="button" class="alerts-row-action" [disabled]="accountStatus.isBusy(alert.accountNumber)" (click)="verify(alert)">
-                    {{ accountStatus.isBusy(alert.accountNumber) ? 'Checking…' : 'Verify' }}
+                    {{ accountStatus.isBusy(alert.accountNumber) ? 'Checking…' : 'Check access' }}
                   </button>
                   <button type="button" class="alerts-row-action alerts-row-action--primary" [disabled]="accountStatus.isBusy(alert.accountNumber)" (click)="retry(alert)">
                     Retry update
@@ -79,7 +75,6 @@
                   <small>Try another account number.</small>
                 } @else {
                   <strong>No accounts need attention</strong>
-                  <small>All checked account users match their package access.</small>
                 }
               </div>
             </td></tr>

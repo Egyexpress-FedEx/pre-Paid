@@ -1,0 +1,35 @@
+<div class="admin-workspace" (keydown.escape)="menuOpen.set(false)">
+  <header class="workspace-bar">
+    <button class="menu-toggle" type="button" aria-controls="admin-navigation"
+      [attr.aria-expanded]="menuOpen()" aria-label="Toggle admin navigation"
+      (click)="menuOpen.set(!menuOpen())">
+      <i class="fa-solid fa-bars" aria-hidden="true"></i>
+    </button>
+    <a class="workspace-brand" routerLink="/adminDashboard">
+      <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>
+      <span>Egypt <strong>Express</strong></span>
+    </a>
+    <div class="workspace-actions">
+      <app-shipment-audit-notifications />
+      <button type="button" class="sign-out" (click)="logout()">
+        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sign out
+      </button>
+    </div>
+  </header>
+
+  <aside id="admin-navigation" class="workspace-sidebar" [class.workspace-sidebar--open]="menuOpen()">
+    <nav aria-label="Admin navigation">
+      @for (link of links; track link.path) {
+        <a [routerLink]="link.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">
+          <i class="fa-solid" [class]="link.icon" aria-hidden="true"></i>
+          <span>{{ link.label }}</span>
+          @if (link.path === '/adminAlerts' && accountUserStatus.alertCount()) {
+            <span class="alert-count">{{ accountUserStatus.alertCount() }}</span>
+          }
+        </a>
+      }
+    </nav>
+  </aside>
+
+  <div class="workspace-content"><router-outlet /></div>
+</div>

@@ -2,7 +2,7 @@
   <button
     class="audit-notifications__trigger"
     type="button"
-    aria-label="Shipment audit notifications"
+    aria-label="Shipment notifications"
     [attr.aria-expanded]="isOpen()"
     (click)="togglePanel()">
     <i class="fa-regular fa-bell" aria-hidden="true"></i>
@@ -15,7 +15,6 @@
     <section class="audit-panel" aria-label="Shipment audit notifications">
       <header class="audit-panel__header">
         <div>
-          <span class="audit-panel__eyebrow">ACCOUNT RECONCILIATION</span>
           <h2>Shipment notifications</h2>
           <p>{{ audit.pendingCount() }} pending review</p>
         </div>
@@ -30,11 +29,19 @@
       @if (audit.lastCheckedAt()) {
         <p class="audit-panel__last-check">Last checked {{ formatTimestamp(audit.lastCheckedAt()) }}</p>
       }
-      @for (error of audit.checkErrors(); track error) {
-        <p class="audit-panel__error" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> {{ error }}</p>
+      @if (actionError()) {
+        <p class="audit-panel__error" role="alert">{{ actionError() }}</p>
       }
 
       <div class="audit-panel__list">
+        @if (audit.checkErrors().length) {
+          <details class="audit-check-issues">
+            <summary>{{ audit.checkErrors().length }} {{ audit.checkErrors().length === 1 ? 'account check failed' : 'account checks failed' }}</summary>
+            <ul>
+              @for (error of audit.checkErrors(); track error) { <li>{{ error }}</li> }
+            </ul>
+          </details>
+        }
         @for (notification of audit.pendingNotifications(); track notification.id) {
           <article class="audit-item">
             <div class="audit-item__top">
@@ -65,13 +72,13 @@
               </label>
               <div class="audit-item__actions">
                 <button class="audit-action audit-action--primary" type="button" [disabled]="selectedPackage(notification.id) === null" (click)="addToPackage(notification)"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add to package</button>
-                <button class="audit-action" type="button" (click)="ignore(notification)">Ignore</button>
+                <button class="audit-action" type="button" (click)="ignore(notification)">Close without changes</button>
               </div>
             } @else {
-              <div class="audit-item__source">Recorded on Package {{ notification.sourcePackageId }}</div>
+              <div class="audit-item__source">Recorded in {{ sourcePackageLabel(notification) }}</div>
               <div class="audit-item__actions">
                 <button class="audit-action audit-action--danger" type="button" (click)="removeFromPackage(notification)"><i class="fa-solid fa-minus" aria-hidden="true"></i> Remove from package</button>
-                <button class="audit-action" type="button" (click)="ignore(notification)">Ignore</button>
+                <button class="audit-action" type="button" (click)="ignore(notification)">Close without changes</button>
               </div>
             }
           </article>

@@ -1,0 +1,194 @@
+:host { display: block; }
+
+.register-page {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.25rem);
+  color: #20384d;
+}
+
+.register-heading, .register-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .8rem;
+}
+
+.register-heading { margin-block-end: 1.2rem; }
+.register-heading h1 { margin: 0; font-size: clamp(1.5rem, 3vw, 1.95rem); font-weight: 700; }
+.register-heading p, .register-panel-heading p, .register-dialog p {
+  margin: .3rem 0 0;
+  color: #566a7e;
+  font-size: .875rem;
+}
+
+.register-panel {
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid #e2e9ef;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.register-panel-heading { padding: 1rem 1.15rem; }
+.register-panel-heading h2, .register-dialog-heading h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.register-filter-area { display: grid; gap: .85rem; padding: .9rem 1.15rem 1.1rem; border-top: 1px solid #ebeff4; }
+
+.register-status-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+.register-status-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 35px;
+  padding: .3rem .65rem;
+  border: 1px solid #e0e7ee;
+  border-radius: 6px;
+  color: #435971;
+  background: #fff;
+  font-size: .8rem;
+}
+
+.register-status-filters button:hover { background: #f4f7fb; }
+.register-status-filters .is-selected { border-color: #e9c2aa; color: #933c12; background: #fff2e9; font-weight: 700; }
+.register-status-filters span { font-variant-numeric: tabular-nums; }
+
+.register-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: .7rem;
+}
+
+.register-filters label, .register-dialog label {
+  display: grid;
+  min-width: 0;
+  gap: .3rem;
+  color: #40566c;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.register-filters > label:not(.register-search) { flex: 0 1 10rem; min-width: 8.5rem; }
+.register-search { flex: 1 1 14rem; max-width: 25rem; }
+.register-search-input { position: relative; }
+.register-search-input i {
+  position: absolute;
+  inset-inline-start: .72rem;
+  top: 50%;
+  color: #687c90;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.register-search-input input { padding-inline-start: 2rem; }
+.register-filters .form-control, .register-dialog :is(.form-control, .form-select) {
+  min-height: 40px;
+  border-color: #d9e2eb;
+  color: #20384d;
+  font-size: .85rem;
+  font-weight: 400;
+}
+
+.register-filters .form-control:focus, .register-dialog :is(.form-control, .form-select):focus {
+  border-color: #bc6d4a;
+  box-shadow: 0 0 0 3px rgb(174 69 20 / 15%);
+}
+
+.register-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 40px;
+  padding: .4rem .8rem;
+  border: 1px solid #d9e2eb;
+  border-radius: 7px;
+  color: #395169;
+  background: #fff;
+  font-size: .82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.register-button:hover:not(:disabled) { background: #edf3f8; }
+.register-button:disabled { opacity: .55; }
+.register-button--small { min-height: 34px; padding: .3rem .6rem; font-size: .77rem; }
+.register-button--primary { border-color: #ae4514; color: #fff; background: #ae4514; }
+.register-button--primary:hover:not(:disabled) { background: #913909; }
+.register-button--excel { border-color: #c4e0cf; color: #24583f; background: #edf8f1; }
+.register-button--excel:hover:not(:disabled) { background: #dff1e6; }
+.register-button--renew { border-color: #ebccba; color: #913909; background: #fff3eb; }
+.register-button--renew:hover:not(:disabled) { background: #fce5d7; }
+.register-button--danger-outline { border-color: #ebd2d1; color: #9b322d; }
+.register-button--danger-outline:hover:not(:disabled) { background: #fff0ef; }
+.register-button--danger { border-color: #a53931; color: #fff; background: #a53931; }
+.register-button--danger:hover:not(:disabled) { background: #8e302a; }
+
+.register-button:focus-visible, .register-status-filters button:focus-visible, .register-table-wrap:focus-visible {
+  outline: 2px solid #ae4514;
+  outline-offset: -2px;
+}
+
+.register-table { min-width: 34rem; font-size: .85rem; }
+.register-table :is(th, td) { padding: .75rem 1.15rem; vertical-align: middle; white-space: nowrap; }
+.register-table thead th { border-block: 1px solid #e1e9f0; color: #465c72; background: #f0f4f8; font-size: .78rem; }
+.register-table tbody tr:last-child > * { border-bottom: 0; }
+.register-table tbody tr:hover > * { --bs-table-bg: #fafbfd; }
+.register-table .register-identifier { color: #20384d; font-weight: 700; }
+.register-table .register-empty { padding: 2.25rem 1rem; color: #566a7e; text-align: center; white-space: normal; }
+.register-row-actions { display: flex; justify-content: end; gap: .4rem; }
+
+.register-status {
+  display: inline-block;
+  padding: .17rem .56rem;
+  border-radius: 99px;
+  color: #4a5f75;
+  background: #eaf0f5;
+  font-size: .76rem;
+  font-weight: 700;
+}
+
+.register-status--active { color: #205b3f; background: #e6f4eb; }
+.register-status--closed { color: #774514; background: #fcf0dc; }
+.register-status--renewed { color: #334e7a; background: #e9f0fb; }
+
+.register-usage { display: grid; gap: .36rem; min-width: 9rem; }
+.register-usage-heading { display: flex; justify-content: space-between; gap: .8rem; }
+.register-usage span { color: #566a7e; font-size: .76rem; }
+.register-usage .progress { height: .35rem; background: #edf1f6; }
+.register-usage .progress-bar { background: #b95624; }
+.register-usage .progress-bar.is-closed { background: #8797a9; }
+
+.register-dialog {
+  width: min(32rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #e2e9ef;
+  border-radius: 10px;
+  color: #20384d;
+  background: #fff;
+}
+
+.register-dialog::backdrop { background: rgb(15 28 42 / 52%); }
+.register-dialog-heading, .register-dialog-body, .register-dialog-actions { padding: 1rem 1.15rem; }
+.register-dialog-heading, .register-dialog-actions { display: flex; align-items: center; gap: .65rem; }
+.register-dialog-heading { justify-content: space-between; border-bottom: 1px solid #e8edf2; }
+.register-dialog-heading .btn-close { flex: none; }
+.register-dialog-body { display: grid; gap: .85rem; }
+.register-dialog-body p { margin: 0; }
+.register-dialog-actions { justify-content: end; border-top: 1px solid #e8edf2; }
+.register-error, .register-dialog .register-error { margin: 0; color: #963530; font-size: .82rem; }
+
+@container (max-width: 36rem) {
+  .register-search { flex-basis: 100%; max-width: none; }
+  .register-filters > label:not(.register-search) { flex: 1 1 8.5rem; }
+  .register-panel-heading, .register-filter-area { padding-inline: .8rem; }
+  .register-table :is(th, td) { padding-inline: .8rem; }
+}

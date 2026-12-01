@@ -1,7 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, HostListener, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CustomerPackageRecord } from '../../shared/models/package.model';
-import { AdminSidebar } from '../../shared/components/admin-sidebar/admin-sidebar';
 import { ShipmentAuditAction, ShipmentAuditNotification } from '../../shared/models/search-query.model';
 import { AdminDataService } from '../../shared/services/admin-data.service';
 import { ShipmentAuditService } from '../../shared/services/shipment-audit.service';
@@ -18,6 +17,7 @@ interface ActivityRow {
   status: string;
   tone: ActivityTone;
   packageId?: number;
+  usageChange?: number;
   sourcePackageId?: number;
   notificationId?: string;
   issue?: string;
@@ -40,9 +40,14 @@ interface ActivityDetail {
   value: string;
 }
 
+interface ActivitySection {
+  title: string;
+  details: ActivityDetail[];
+}
+
 @Component({
   selector: 'app-activity-log',
-  imports: [AdminSidebar, FormsModule],
+  imports: [FormsModule],
   templateUrl: './activity-log.html',
   styleUrl: './activity-log.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,6 +57,7 @@ export class ActivityLog {
   private readonly adminData = inject(AdminDataService);
   protected readonly searchTerm = signal('');
   protected readonly selectedRow = signal<ActivityRow | null>(null);
+  private readonly detailsDialog = viewChild.required<ElementRef<HTMLDialogElement>>('detailsDialog');
 
   protected readonly activityRows = computed<ActivityRow[]>(() => {
     const notificationRows = this.audit.notifications().map((notification) => this.notificationRow(notification));
@@ -74,57 +80,66 @@ export class ActivityLog {
   protected readonly automaticAssignmentCount = computed(() => this.audit.actions()
     .filter((action) => action.action === 'external-awb-auto-assigned').length);
 
-  protected readonly selectedDetails = computed<ActivityDetail[]>(() => {
+  protected readonly selectedSummary = computed(() => {
+    const entry = this.selectedRow();
+    if (!entry) return '';
+    return entry.note || (entry.issue ? this.issueLabel(entry.issue) : entry.title);
+  });
+
+  protected readonly selectedDetails = computed<ActivitySection[]>(() => {
     const entry = this.selectedRow();
     if (!entry) return [];
-
-    const details: ActivityDetail[] = [
-      { label: 'Event', value: entry.title },
-      { label: 'Result', value: entry.status },
-      { label: 'How it was found', value: entry.source },
-      { label: 'Account number', value: entry.accountNumber },
-      { label: 'Shipment bill number', value: entry.awbNumber },
-      { label: 'Package number', value: entry.packageId ? String(entry.packageId) : '' },
-      { label: 'Package where it was first recorded', value: entry.sourcePackageId ? String(entry.sourcePackageId) : '' },
-      { label: 'Why it was flagged', value: entry.issue ? this.issueLabel(entry.issue) : '' },
-      { label: 'Action taken', value: entry.action ? this.actionTaken(entry) : '' },
-      { label: 'Shipment creation date and time', value: entry.shipmentCreatedAt ? this.formatShipmentTimestamp(entry.shipmentCreatedAt) : '' },
-      { label: 'Shipment date', value: entry.awbDate ? this.formatBusinessDate(entry.awbDate) : '' },
-      { label: 'Name on shipment', value: entry.senderName ?? '' },
-      { label: 'Shipment destination', value: entry.origin ?? '' },
-      { label: 'Number of pieces', value: entry.pieces ? String(entry.pieces) : '' },
-      { label: 'Shipment weight (kg)', value: entry.weight ? String(entry.weight) : '' },
-      { label: 'Customer reference', value: entry.shipperReference ?? '' },
-      { label: 'First noticed', value: entry.detectedAt ? this.formatTimestamp(entry.detectedAt) : '' },
-      { label: 'Action date', value: this.formatTimestamp(entry.eventAt) },
-      { label: 'Review completed on', value: entry.resolvedAt ? this.formatTimestamp(entry.resolvedAt) : '' },
-      { label: 'What happened', value: entry.note ?? '' },
-      { label: 'Administrator note', value: entry.administratorNote ?? '' },
-    ];
 
     const packageRecord = entry.packageId
       ? this.adminData.packages().find((customerPackage) => customerPackage.id === entry.packageId)
       : undefined;
-    if (packageRecord) details.splice(6, 0, ...this.packageDetails(packageRecord));
+    const sections: ActivitySection[] = [
+      { title: 'Shipment', details: [
+        { label: 'Recipient', value: entry.senderName ?? '' },
+        { label: 'Destination', value: entry.origin ?? '' },
+        { label: 'Pieces', value: entry.pieces ? String(entry.pieces) : '' },
+        { label: 'Weight (kg)', value: entry.weight ? String(entry.weight) : '' },
+        { label: 'Shipper reference', value: entry.shipperReference ?? '' },
+      ] },
+      { title: 'Package', details: [
+        { label: 'Previous package', value: entry.packageId !== entry.sourcePackageId
+          ? this.packageLabel(entry.accountNumber, entry.sourcePackageId) : '' },
+        ...(packageRecord ? this.packageDetails(packageRecord) : []),
+      ] },
+      { title: 'Review', details: [
+        { label: 'Reviewed by', value: entry.source },
+        { label: 'Shipment created', value: entry.shipmentCreatedAt ? this.formatShipmentTimestamp(entry.shipmentCreatedAt) : '' },
+        { label: 'Shipment date', value: entry.awbDate ? this.formatBusinessDate(entry.awbDate) : '' },
+        { label: 'First noticed', value: entry.detectedAt && entry.detectedAt !== entry.eventAt ? this.formatTimestamp(entry.detectedAt) : '' },
+        { label: entry.action ? 'Action recorded' : 'Review opened', value: this.formatTimestamp(entry.eventAt) },
+        { label: 'Review closed', value: entry.resolvedAt && entry.resolvedAt !== entry.eventAt ? this.formatTimestamp(entry.resolvedAt) : '' },
+        { label: 'Administrator note', value: entry.administratorNote ?? '' },
+      ] },
+    ];
 
-    return details.filter((detail) => detail.value.trim().length > 0);
+    return sections
+      .map((section) => ({ ...section, details: section.details.filter(({ value }) => value.trim()) }))
+      .filter((section) => section.details.length > 0);
   });
 
   protected runAudit(): void {
     this.audit.checkNow();
   }
 
-  protected openDetails(entry: ActivityRow): void {
+  protected openDetails(entry: ActivityRow, row: HTMLTableRowElement): void {
+    row.querySelector('button')?.focus({ preventScroll: true });
     this.selectedRow.set(entry);
+    this.detailsDialog().nativeElement.showModal();
   }
 
   protected closeDetails(): void {
     this.selectedRow.set(null);
   }
 
-  @HostListener('document:keydown.escape')
-  protected closeDetailsOnEscape(): void {
-    this.closeDetails();
+  protected packageLabel(accountNumber: string, packageId?: number): string {
+    if (packageId === undefined) return '';
+    const index = this.adminData.getPackagesForAccount(accountNumber).findIndex((entry) => entry.id === packageId);
+    return index < 0 ? 'Package no longer available' : 'Package ' + (index + 1);
   }
 
   protected formatTimestamp(value: string): string {
@@ -197,6 +212,7 @@ export class ActivityLog {
       status: details.status,
       tone: details.tone,
       packageId: action.packageId,
+      usageChange: action.usageChange,
       sourcePackageId: action.sourcePackageId ?? relatedNotification?.sourcePackageId,
       notificationId: action.notificationId,
       issue: action.issue ?? relatedNotification?.issue,
@@ -235,25 +251,7 @@ export class ActivityLog {
       ? 'This shipment appeared on the account but was missing from its package here'
       : issue === 'package-awb-not-in-api'
         ? 'This shipment was listed in a package but was missing from the account shipment list'
-        : issue;
-  }
-
-  private actionTaken(entry: ActivityRow): string {
-    const packageLabel = entry.packageId ? 'package ' + entry.packageId : 'the package';
-    switch (entry.action) {
-      case 'external-awb-auto-assigned':
-        return 'Counted as 1 shipment in ' + packageLabel;
-      case 'matched-from-manifest':
-        return 'Shipment number added to the saved entry in ' + packageLabel;
-      case 'added-to-package':
-        return 'Added to ' + packageLabel;
-      case 'removed-from-package':
-        return 'Removed from ' + packageLabel;
-      case 'ignored':
-        return 'Reviewed; package usage was left unchanged';
-      default:
-        return '';
-    }
+        : 'A shipment review was opened for this account.';
   }
 
   private actionSummary(
@@ -264,31 +262,28 @@ export class ActivityLog {
     const packageRecord = action.packageId
       ? this.adminData.packages().find((customerPackage) => customerPackage.id === action.packageId)
       : undefined;
-    const packageReference = action.packageId ? 'package ' + action.packageId : 'the package';
+    const packageReference = this.packageLabel(action.accountNumber, action.packageId) || 'the package';
 
     switch (action.action) {
       case 'external-awb-auto-assigned': {
+        if (action.usageChange === 0) {
+          return 'The AWB number was filled in automatically in ' + packageReference + '. Package usage stayed the same.';
+        }
         const createdAt = shipmentCreatedAt
           ? this.formatShipmentTimestamp(shipmentCreatedAt)
           : this.extractLegacyCreationTime(action.note) || 'the recorded shipment time';
         const packageStart = packageRecord ? this.formatShipmentTimestamp(packageRecord.createdAt) : '';
-        const currentUsage = packageRecord
-          ? ' The package currently shows ' + packageRecord.usedShipments + ' of '
-            + packageRecord.shipmentLimit + ' shipments used.'
-          : '';
-        return 'This shipment was found in the account shipment list and was created on ' + createdAt
-          + '. The package had started'
-          + (packageStart ? ' on ' + packageStart : '')
-          + ' by then, so this shipment was counted automatically as 1 shipment in '
-          + packageReference + '. When more than one package was eligible, the oldest active package with space was chosen.'
-          + currentUsage;
+        return 'One shipment was counted in ' + packageReference + ' automatically. The shipment was created on ' + createdAt
+          + (packageStart ? ', after the package opened on ' + packageStart : '') + '.';
       }
       case 'matched-from-manifest':
         return 'The shipment number was added to a blank shipment entry already saved in this package. The creation time was used to confirm the match.';
       case 'added-to-package':
-        return 'The administrator added this shipment to ' + packageReference + ', increasing the package shipments used by 1.';
+        return 'The administrator added the shipment to ' + packageReference + '. '
+          + (action.usageChange === 0 ? 'Package usage stayed the same.' : 'Package usage increased by 1 shipment.');
       case 'removed-from-package':
-        return 'The administrator removed this shipment from ' + packageReference + ', decreasing the package shipments used by 1.';
+        return 'The administrator removed the shipment from ' + packageReference + '. '
+          + (action.usageChange === 0 ? 'Package usage stayed the same.' : 'Package usage decreased by 1 shipment.');
       case 'ignored':
         return 'The administrator reviewed this item and chose to leave the package shipment count unchanged.';
     }

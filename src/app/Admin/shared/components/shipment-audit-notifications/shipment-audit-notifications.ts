@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CustomerPackageRecord } from '../../models/package.model';
 import { ShipmentAuditNotification } from '../../models/search-query.model';
@@ -16,6 +16,7 @@ export class ShipmentAuditNotifications {
   protected readonly isOpen = signal(false);
   protected readonly selectedPackageIds = signal<Record<string, number | null>>({});
   protected readonly actionNotes = signal<Record<string, string>>({});
+  protected readonly actionError = signal('');
 
   protected togglePanel(): void {
     this.isOpen.update((open) => !open);
@@ -30,6 +31,7 @@ export class ShipmentAuditNotifications {
   }
 
   protected selectPackage(notificationId: string, value: unknown): void {
+    this.actionError.set('');
     const packageId = Number(value);
     this.selectedPackageIds.update((selected) => ({
       ...selected,
@@ -46,24 +48,36 @@ export class ShipmentAuditNotifications {
     if (packageId === null) return;
     if (this.audit.addAwbToPackage(notification.id, packageId, this.actionNotes()[notification.id] ?? '')) {
       this.clearActionFields(notification.id);
+      this.actionError.set('');
+    } else {
+      this.actionError.set('Could not assign the shipment. Check that the package has room and the shipment has not already been counted.');
     }
   }
 
   protected removeFromPackage(notification: ShipmentAuditNotification): void {
     if (this.audit.removeAwbFromPackage(notification.id, this.actionNotes()[notification.id] ?? '')) {
       this.clearActionFields(notification.id);
+      this.actionError.set('');
+    } else {
+      this.actionError.set('The shipment could not be removed. Check the account again for the latest details.');
     }
   }
 
   protected ignore(notification: ShipmentAuditNotification): void {
     this.audit.ignoreNotification(notification.id, this.actionNotes()[notification.id] ?? '');
     this.clearActionFields(notification.id);
+    this.actionError.set('');
   }
 
   protected statusLabel(notification: ShipmentAuditNotification): string {
     return notification.issue === 'api-awb-not-in-package'
-      ? 'Found in carrier account, missing from package records'
-      : 'Saved in package records, missing from carrier results';
+      ? 'Shipment not counted in a package'
+      : 'Shipment missing from the carrier list';
+  }
+
+  protected sourcePackageLabel(notification: ShipmentAuditNotification): string {
+    const index = this.packagesFor(notification).findIndex((entry) => entry.id === notification.sourcePackageId);
+    return index >= 0 ? 'Package ' + (index + 1) : 'Package no longer available';
   }
 
   protected packageLabel(customerPackage: CustomerPackageRecord, index: number): string {
@@ -93,6 +107,7 @@ export class ShipmentAuditNotifications {
     }).format(date);
   }
 
+  @HostListener('document:keydown.escape')
   protected closePanel(): void {
     this.isOpen.set(false);
   }

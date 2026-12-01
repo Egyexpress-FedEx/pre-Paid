@@ -1,0 +1,79 @@
+:host { display: block; }
+
+.admin-workspace {
+  display: grid;
+  grid-template-columns: 222px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-height: 100dvh;
+  color: #20384d;
+  background: #f5f7fa;
+}
+
+.workspace-bar {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  min-height: 64px;
+  padding: .5rem clamp(.8rem, 2vw, 1.6rem);
+  border-bottom: 1px solid #e3e9ef;
+  background: #fff;
+}
+
+.workspace-brand {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  color: inherit;
+  font-size: 1rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.workspace-brand i { color: #bb4e17; }
+.workspace-actions { display: flex; align-items: center; gap: .6rem; margin-inline-start: auto; }
+
+.menu-toggle, .sign-out {
+  min-height: 38px;
+  padding: .35rem .7rem;
+  border: 1px solid #e0e6ed;
+  border-radius: 7px;
+  color: #3c5368;
+  background: #fff;
+  font-size: .8rem;
+  white-space: nowrap;
+}
+
+.sign-out i { margin-inline-end: .25rem; }
+.menu-toggle { display: none; }
+.menu-toggle:hover, .sign-out:hover { background: #f5f7fa; }
+.workspace-sidebar { padding: 1rem .8rem; border-inline-end: 1px solid #e3e9ef; background: #fff; }
+.workspace-sidebar nav { display: grid; gap: .35rem; }
+
+.workspace-sidebar a {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .66rem .8rem;
+  border-radius: 7px;
+  color: #50667a;
+  font-size: .85rem;
+  text-decoration: none;
+}
+
+.workspace-sidebar a i { width: 1.1rem; text-align: center; }
+.workspace-sidebar a:hover { background: #f5f7fa; }
+.workspace-sidebar a.active { color: #983b10; background: #fff0e5; font-weight: 700; }
+.workspace-content { min-width: 0; }
+.alert-count { margin-inline-start: auto; color: #a3332b; font-weight: 700; }
+
+@media (max-width: 800px) {
+  .admin-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
+  .menu-toggle { display: inline-block; }
+  .workspace-sidebar { display: none; }
+  .workspace-sidebar--open { display: block; border-inline-end: 0; border-bottom: 1px solid #e3e9ef; }
+  .workspace-content { grid-row: 3; }
+}

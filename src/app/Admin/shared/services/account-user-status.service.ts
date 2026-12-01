@@ -1,6 +1,7 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { computed, effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
-import { EMPTY, Observable, catchError, concatMap, finalize, of } from 'rxjs';
+import { EMPTY, Observable, catchError, concatMap, finalize, of, timeout } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
 import { SearchQueryResponse } from '../models/search-query.model';
 import { SearchQueryService } from './search-query.service';
 
@@ -27,6 +28,7 @@ export class AccountUserStatusService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly document = inject(DOCUMENT);
   private readonly searchQuery = inject(SearchQueryService);
+  private readonly auth = inject(AuthService);
   private readonly desiredStatus = new Map<string, boolean>();
   private readonly confirmedStatus = new Map<string, boolean>();
   private readonly inFlight = new Set<string>();
@@ -72,18 +74,24 @@ export class AccountUserStatusService {
     const initialCheck = this.selectAccountsUsers(availableTargets.map((target) => target.accountNumber)).pipe(
       concatMap((response) => {
         const rows = this.readRows(response);
-        accountsNeedingUpdate = rows
-          ? availableTargets.filter((target) => !this.rowsMatch(rows, target.accountNumber, target.isActive))
-          : availableTargets;
+        if (!rows) {
+          accountsNeedingUpdate = availableTargets;
+          return of(null);
+        }
+        accountsNeedingUpdate = availableTargets.filter((target) =>
+          this.rowsForAccount(rows, target.accountNumber).length > 0
+          && !this.rowsMatch(rows, target.accountNumber, target.isActive),
+        );
 
         for (const target of availableTargets) {
           if (!accountsNeedingUpdate.some((entry) => this.accountKey(entry.accountNumber) === this.accountKey(target.accountNumber))) {
-            this.markVerified(target.accountNumber, target.isActive);
+            this.applyVerification(response, target.accountNumber, target.isActive);
           }
         }
 
         if (accountsNeedingUpdate.length === 0) return EMPTY;
         return this.searchQuery.setAccountUsersActiveBulk(accountsNeedingUpdate).pipe(
+          timeout(20_000),
           catchError(() => of(null)),
           concatMap(() => this.selectAccountsUsers(accountsNeedingUpdate.map((target) => target.accountNumber))),
         );
@@ -119,6 +127,7 @@ export class AccountUserStatusService {
   }
 
   verifyAccount(accountNumber: string, isActive?: boolean): void {
+    if (!this.auth.hasRole('admin')) return;
     const alert = this.findAlert(accountNumber);
     const requestedStatus = isActive ?? (alert?.requestedStatus === 'active');
     if (!alert && isActive === undefined) return;
@@ -126,6 +135,7 @@ export class AccountUserStatusService {
   }
 
   verifyAllAlerts(): void {
+    if (!this.auth.hasRole('admin')) return;
     this.verifyAccounts(this.alerts().map((alert) => ({
       accountNumber: alert.accountNumber,
       isActive: alert.requestedStatus === 'active',
@@ -133,11 +143,16 @@ export class AccountUserStatusService {
   }
 
   retryAlert(accountNumber: string): void {
+    if (!this.auth.hasRole('admin')) return;
     const alert = this.findAlert(accountNumber);
-    if (alert) this.syncAccount(alert.accountNumber, alert.requestedStatus === 'active', true);
+    if (alert) this.syncAccounts([{
+      accountNumber: alert.accountNumber,
+      isActive: alert.requestedStatus === 'active',
+    }]);
   }
 
   retryAllAlerts(): void {
+    if (!this.auth.hasRole('admin')) return;
     this.syncAccounts(this.alerts().map((alert) => ({
       accountNumber: alert.accountNumber,
       isActive: alert.requestedStatus === 'active',
@@ -204,7 +219,7 @@ export class AccountUserStatusService {
   }
 
   private selectAccountsUsers(accountNumbers: string[]): Observable<SearchQueryResponse | null> {
-    return this.searchQuery.getAccountsUsersActive(accountNumbers).pipe(catchError(() => of(null)));
+    return this.searchQuery.getAccountsUsersActive(accountNumbers).pipe(timeout(20_000), catchError(() => of(null)));
   }
 
   private applyVerification(
@@ -214,7 +229,7 @@ export class AccountUserStatusService {
   ): void {
     const rows = this.readRows(response);
     if (!rows) {
-      this.saveAlert(accountNumber, isActive, null, null, 'Could not confirm the account users’ access status.');
+      this.saveAlert(accountNumber, isActive, null, null, 'Shipping access could not be verified. Check again before changing access.');
       return;
     }
 
@@ -224,7 +239,7 @@ export class AccountUserStatusService {
         this.markVerified(accountNumber, false);
         return;
       }
-      this.saveAlert(accountNumber, isActive, 0, 0, 'No user records were found for this account.');
+      this.saveAlert(accountNumber, isActive, 0, 0, 'No users are linked to this account. Check the account number.');
       return;
     }
 
@@ -257,12 +272,18 @@ export class AccountUserStatusService {
   }
 
   private readRows(response: SearchQueryResponse | null): AccountUserRow[] | null {
-    if (String(response?.Code) !== '1' || response?.Description?.trim().toUpperCase() !== 'SUCCESS') return null;
+    if (!response) return null;
+    const description = response.Description?.trim() ?? '';
+    if (/^(?:records not found|no records(?: found)?)\.?$/i.test(description)) return [];
+    if (String(response.Code) !== '1' || description.toUpperCase() !== 'SUCCESS') return null;
     try {
-      const parsed = JSON.parse(response.JasonString || '[]') as unknown;
-      return Array.isArray(parsed)
-        ? parsed.filter((entry): entry is AccountUserRow => typeof entry === 'object' && entry !== null && !Array.isArray(entry))
-        : null;
+      const parsed = JSON.parse(response.JasonString) as unknown;
+      if (!Array.isArray(parsed) || !parsed.every((entry: unknown) =>
+        typeof entry === 'object' && entry !== null && !Array.isArray(entry)
+        && String(this.readField(entry as AccountUserRow, 'Accno') ?? '').trim()
+        && this.isUserActive(this.readField(entry as AccountUserRow, 'Active')) !== null,
+      )) return null;
+      return parsed as AccountUserRow[];
     } catch {
       return null;
     }

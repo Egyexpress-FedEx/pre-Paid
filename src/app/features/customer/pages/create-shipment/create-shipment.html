@@ -135,7 +135,23 @@
         </section>
 
         @if (submitError()) {<p class="field-api-error form-api-error" role="alert">{{ submitError() }}</p>}
-        <footer class="form-panel__footer form-panel__footer--last"><button class="secondary-button" type="button" (click)="previousStep()" [disabled]="isSubmitting()"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back</button><span class="submit-note">{{ isSubmitting() ? 'Creating and printing AWB…' : customerState.shipmentRemaining() <= 0 ? 'No active package has shipments available.' : 'Review the shipment details before submitting.' }}</span><button class="primary-button" type="button" [disabled]="isSubmitting() || customerState.shipmentRemaining() <= 0" (click)="createShipment()">@if (isSubmitting()) {<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Processing…} @else if (customerState.shipmentRemaining() <= 0) {<i class="fa-solid fa-lock" aria-hidden="true"></i> Shipment unavailable} @else {Create &amp; print AWB <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>}</button></footer>
+        <footer class="form-panel__footer form-panel__footer--last">
+          <button class="secondary-button" type="button" (click)="previousStep()" [disabled]="isSubmitting()">
+            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back
+          </button>
+          <span class="submit-note" role="status">
+            @if (checkingAllowance()) { Checking your remaining shipments… }
+            @else if (isSubmitting()) { Creating and printing AWB… }
+            @else if (customerState.shipmentRemaining() <= 0) { No active package has shipments available. }
+            @else { Review the shipment details before submitting. }
+          </span>
+          <button class="primary-button" type="button" [disabled]="isSubmitting() || customerState.shipmentRemaining() <= 0"
+            (click)="createShipment()">
+            @if (isSubmitting()) { <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Processing… }
+            @else if (customerState.shipmentRemaining() <= 0) { <i class="fa-solid fa-lock" aria-hidden="true"></i> Shipment unavailable }
+            @else { Create &amp; print AWB <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> }
+          </button>
+        </footer>
       </section>
     }
   </form>
