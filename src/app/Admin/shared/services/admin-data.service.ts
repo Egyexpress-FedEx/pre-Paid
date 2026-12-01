@@ -18,7 +18,28 @@ export class AdminDataService {
   readonly packages = signal<CustomerPackageRecord[]>(this.readStorage('admin-packages-real', []));
   readonly shipmentBills = signal<Record<number, ShipmentBillRecord[]>>(this.readStorage('admin-shipment-bills-real', {}));
 
+  private readonly packagesByCustomer = computed(() => {
+    const accounts = new Map<number, CustomerPackageRecord[]>();
+    for (const customerPackage of this.packages()) {
+      const entries = accounts.get(customerPackage.customerId);
+      if (entries) entries.push(customerPackage);
+      else accounts.set(customerPackage.customerId, [customerPackage]);
+    }
+    for (const entries of accounts.values()) {
+      entries.sort((first, second) => first.createdAt.localeCompare(second.createdAt) || first.id - second.id);
+    }
+    return accounts;
+  });
+
   readonly activeCustomers = computed(() => this.customers().filter((customer) => customer.isActive).length);
+  private readonly accountStatusTargets = computed(() => this.customers()
+    .filter((customer) => this.getCustomerPackages(customer.id).length > 0)
+    .map((customer) => ({
+      accountNumber: customer.accountNumber,
+      isActive: this.hasOpenPackageForCustomer(customer.id),
+    })));
+  private readonly exhaustedAccounts = computed(() => this.accountStatusTargets().filter((target) => !target.isActive));
+  readonly hasExhaustedAccounts = computed(() => this.exhaustedAccounts().length > 0);
 
   constructor() {
     this.repairLegacyRenewals();
@@ -48,10 +69,8 @@ export class AdminDataService {
     ) ?? null;
   }
 
-  getCustomerPackages(customerId: number): CustomerPackageRecord[] {
-    return this.packages()
-      .filter((customerPackage) => customerPackage.customerId === customerId)
-      .sort((first, second) => first.createdAt.localeCompare(second.createdAt) || first.id - second.id);
+  getCustomerPackages(customerId: number): readonly CustomerPackageRecord[] {
+    return this.packagesByCustomer().get(customerId) ?? [];
   }
 
   syncAccountUserStatus(accountNumber: string, force = false): void {
@@ -66,22 +85,26 @@ export class AdminDataService {
 
   syncAllAccountUserStatuses(): void {
     if (!this.auth.hasRole('admin')) return;
-    const packageAccounts = new Set(this.packages().map((entry) => entry.customerId));
-    this.accountUserStatus.syncAccounts(this.customers()
-      .filter((customer) => packageAccounts.has(customer.id))
-      .map((customer) => ({
-        accountNumber: customer.accountNumber,
-        isActive: this.hasOpenPackageForCustomer(customer.id),
-      })));
+    this.accountUserStatus.syncAccounts(this.accountStatusTargets(), { reportUnexpectedActivation: true });
   }
 
-  getPackagesForAccount(accountNumber: string): CustomerPackageRecord[] {
+  verifyAccountUserStatusAlerts(): void {
+    this.accountUserStatus.verifyAllAlerts(this.exhaustedAccounts());
+  }
+
+  verifyExhaustedAccountAtLogin(customer: Customer): void {
+    if (this.getCustomerPackages(customer.id).length === 0 || this.hasOpenPackageForCustomer(customer.id)) return;
+    this.accountUserStatus.verifyCustomerShippingAccess(customer.accountNumber);
+  }
+
+  getPackagesForAccount(accountNumber: string): readonly CustomerPackageRecord[] {
     const customer = this.findCustomerByAccountNumber(accountNumber);
     return customer ? this.getCustomerPackages(customer.id) : [];
   }
 
   getCustomerPackageSummary(customerId: number): CustomerPackageSummary {
-    const openSummary = this.summarizePackages(this.getCustomerPackages(customerId).filter((customerPackage) =>
+    const accountPackages = this.getCustomerPackages(customerId);
+    const openSummary = this.summarizePackages(accountPackages.filter((customerPackage) =>
       customerPackage.isActive
       && !customerPackage.archived
       && customerPackage.usedShipments < customerPackage.shipmentLimit,
@@ -89,8 +112,9 @@ export class AdminDataService {
     if (openSummary.shipmentLimit > 0) return openSummary;
 
     const customer = this.customers().find((entry) => entry.id === customerId);
-    const packages = this.getCustomerPackages(customerId).filter((customerPackage) => !customerPackage.archived);
-    const latestPackage = packages[packages.length - 1];
+    let latestIndex = accountPackages.length - 1;
+    while (latestIndex >= 0 && accountPackages[latestIndex].archived) latestIndex -= 1;
+    const latestPackage = accountPackages[latestIndex];
 
     if (latestPackage && !latestPackage.isActive && latestPackage.usedShipments < latestPackage.shipmentLimit) {
       return this.summarizePackages([latestPackage], false);
@@ -190,8 +214,7 @@ export class AdminDataService {
       ...bills,
       [packageId]: [...(bills[packageId] ?? []), { awbNumber: awbNumber.trim(), createdAt }],
     }));
-    this.rememberCompletedSummaryIfLastShipment(customer.id, summaryBeforeShipment);
-    this.syncAccountUserStatus(customer.accountNumber);
+    this.completeShipmentUsage(customer, summaryBeforeShipment);
     return true;
   }
 
@@ -240,12 +263,7 @@ export class AdminDataService {
 
   hasAvailablePackage(accountNumber: string): boolean {
     const customer = this.findCustomerByAccountNumber(accountNumber);
-    if (!customer) return false;
-
-    return this.getCustomerPackages(customer.id).some((customerPackage) =>
-      customerPackage.isActive && !customerPackage.archived
-      && customerPackage.usedShipments < customerPackage.shipmentLimit,
-    );
+    return customer !== null && this.hasOpenPackageForCustomer(customer.id);
   }
 
   recordShipmentForAccount(accountNumber: string, awbNumber: string, createdAt?: string): boolean {
@@ -274,8 +292,7 @@ export class AdminDataService {
       ...bills,
       [nextPackage.id]: [...(bills[nextPackage.id] ?? []), { awbNumber: normalizedAwb, createdAt: createdAt ?? this.localTimestamp() }],
     }));
-    this.rememberCompletedSummaryIfLastShipment(customer.id, summaryBeforeShipment);
-    this.syncAccountUserStatus(customer.accountNumber);
+    this.completeShipmentUsage(customer, summaryBeforeShipment);
     return true;
   }
 
@@ -300,22 +317,8 @@ export class AdminDataService {
     if (!this.auth.hasRole('admin') || !Number.isSafeInteger(shipmentLimit) || shipmentLimit < 1
       || !this.customers().some((customer) => customer.id === customerId)) return false;
 
-    const openPackage = this.getCustomerPackages(customerId).find((customerPackage) =>
-      customerPackage.isActive
-      && !customerPackage.archived
-      && customerPackage.usedShipments < customerPackage.shipmentLimit,
-    );
-
-    if (openPackage) {
-      if (!Number.isSafeInteger(openPackage.shipmentLimit + shipmentLimit)) return false;
-      this.packages.update((packages) => packages.map((customerPackage) =>
-        customerPackage.id === openPackage.id
-          ? { ...customerPackage, shipmentLimit: customerPackage.shipmentLimit + shipmentLimit }
-          : customerPackage,
-      ));
-      this.syncAccountUserStatusForCustomer(customerId);
-      return true;
-    }
+    const openShipmentLimit = this.getOpenPackageSummary(customerId).shipmentLimit;
+    if (!Number.isSafeInteger(openShipmentLimit + shipmentLimit)) return false;
 
     this.packages.update((packages) => [{
       id: this.nextPackageId(), customerId, shipmentLimit, usedShipments: 0, isActive: true, archived: false,
@@ -365,7 +368,7 @@ export class AdminDataService {
 
   private syncAccountUserStatusForCustomer(customerId: number): void {
     const customer = this.customers().find((entry) => entry.id === customerId);
-    if (customer) this.syncAccountUserStatus(customer.accountNumber);
+    if (customer) this.syncAccountUserStatus(customer.accountNumber, true);
   }
 
   private hasOpenPackageForCustomer(customerId: number): boolean {
@@ -399,22 +402,25 @@ export class AdminDataService {
     };
   }
 
-  private rememberCompletedSummaryIfLastShipment(
-    customerId: number,
+  private completeShipmentUsage(
+    customer: Customer,
     summaryBeforeShipment: CustomerPackageSummary,
   ): void {
-    if (summaryBeforeShipment.remainingShipments !== 1 || this.hasOpenPackageForCustomer(customerId)) return;
-
-    this.customers.update((customers) => customers.map((customer) => customer.id === customerId
-      ? {
-        ...customer,
-        lastCompletedPackageSummary: {
-          shipmentLimit: summaryBeforeShipment.shipmentLimit,
-          usedShipments: summaryBeforeShipment.usedShipments + 1,
-        },
-      }
-      : customer,
-    ));
+    const hasOpenPackage = this.hasOpenPackageForCustomer(customer.id);
+    const exhaustedAllowance = summaryBeforeShipment.remainingShipments === 1 && !hasOpenPackage;
+    if (exhaustedAllowance) {
+      this.customers.update((customers) => customers.map((entry) => entry.id === customer.id
+        ? {
+          ...entry,
+          lastCompletedPackageSummary: {
+            shipmentLimit: summaryBeforeShipment.shipmentLimit,
+            usedShipments: summaryBeforeShipment.usedShipments + 1,
+          },
+        }
+        : entry,
+      ));
+    }
+    this.accountUserStatus.syncAccount(customer.accountNumber, hasOpenPackage, exhaustedAllowance);
   }
 
   private repairLegacyRenewals(): void {
@@ -486,7 +492,7 @@ export class AdminDataService {
     const now = new Date();
     const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
     const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map((part) => String(part).padStart(2, '0')).join(':');
-    return `${date}T${time}`;
+    return `${date}T${time}.${String(now.getMilliseconds()).padStart(3, '0')}`;
   }
 
   private parseAuditTimestamp(value: string): number {

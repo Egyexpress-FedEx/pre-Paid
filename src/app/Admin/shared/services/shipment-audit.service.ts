@@ -5,6 +5,7 @@ import { EMPTY, Observable, Subject, catchError, defer, exhaustMap, filter, fina
 import { AuthService } from '../../../core/auth/auth.service';
 import { AdminDataService } from './admin-data.service';
 import { SearchQueryService } from './search-query.service';
+import { CustomerPackageRecord } from '../models/package.model';
 import {
   SearchQueryAwb,
   SearchQueryResponse,
@@ -41,7 +42,21 @@ export class ShipmentAuditService {
 
   readonly notifications = signal<ShipmentAuditNotification[]>(this.readStorage(NOTIFICATIONS_KEY, []));
   readonly actions = signal<ShipmentAuditAction[]>(this.readStorage(ACTIONS_KEY, []));
-  readonly pendingNotifications = computed(() => this.notifications()
+  readonly visibleNotifications = computed(() => {
+    const startsByAccount = new Map<string, number>();
+    return this.notifications().filter((notification) => {
+      if (notification.issue !== 'api-awb-not-in-package'
+        || (notification.status !== 'pending' && notification.status !== 'resolved')) return true;
+      const accountKey = this.normalizeAccount(notification.accountNumber);
+      let start = startsByAccount.get(accountKey);
+      if (start === undefined) {
+        start = this.getAuditStart(this.adminData.getPackagesForAccount(notification.accountNumber));
+        startsByAccount.set(accountKey, start);
+      }
+      return !Number.isFinite(start) || this.parseTimestamp(notification.shipmentCreatedAt) >= start;
+    });
+  });
+  readonly pendingNotifications = computed(() => this.visibleNotifications()
     .filter((notification) => notification.status === 'pending')
     .sort((first, second) => second.detectedAt.localeCompare(first.detectedAt)));
   readonly pendingCount = computed(() => this.pendingNotifications().length);
@@ -78,10 +93,6 @@ export class ShipmentAuditService {
           const shipments = this.readManifestRows(response).filter((shipment) =>
             this.normalizeAccount(shipment.CustCode) === accountKey,
           );
-          if (shipments.some((shipment) => !Number.isFinite(this.parseTimestamp(shipment.ShipmentCreatedAt)))) {
-            return { success: false };
-          }
-
           const result = this.buildAccountScan(sessionAccount, shipments);
           this.applyScanResults([result]);
           return { success: true, externalShipmentsCounted: result.externalShipmentsCounted };
@@ -154,24 +165,21 @@ export class ShipmentAuditService {
       return EMPTY;
     }
 
-    const packageStarts = accounts.flatMap((customer) => this.adminData
-      .getPackagesForAccount(customer.accountNumber)
-      .map((customerPackage) => this.parseTimestamp(customerPackage.createdAt))
-      .filter((timestamp) => Number.isFinite(timestamp)));
-    const earliestPackageStart = Math.min(...packageStarts);
-    if (!Number.isFinite(earliestPackageStart)) {
+    const windows = accounts.flatMap(({ accountNumber }) => {
+      const start = this.getAuditStart(this.adminData.getPackagesForAccount(accountNumber));
+      return Number.isFinite(start) ? [{ accountNumber, dateFrom: this.sqlTimestamp(new Date(start)) }] : [];
+    });
+    if (!windows.length) {
       this.isChecking.set(false);
       this.lastCheckedAt.set(this.localTimestamp());
       this.checkErrors.set(['Could not determine when the account packages started.']);
       return EMPTY;
     }
 
-    const from = new Date(earliestPackageStart);
     const to = new Date();
     const dateToExclusive = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
     return this.searchQuery.searchAllAccountShipments(
-      accounts.map((customer) => customer.accountNumber),
-      this.sqlTimestamp(from),
+      windows,
       this.sqlTimestamp(dateToExclusive),
     ).pipe(
       timeout(20_000),
@@ -189,12 +197,8 @@ export class ShipmentAuditService {
   }
 
   private scanAccount(accountNumber: string, userId: string, userPwd: string): Observable<SearchQueryResponse> {
-    const customerPackages = this.adminData.getPackagesForAccount(accountNumber);
-    const packageStart = customerPackages
-      .map((customerPackage) => this.parseTimestamp(customerPackage.createdAt))
-      .filter((timestamp) => Number.isFinite(timestamp))
-      .sort((first, second) => first - second)[0];
-    if (packageStart === undefined) return throwError(() => new Error('Could not determine when the account package started.'));
+    const packageStart = this.getAuditStart(this.adminData.getPackagesForAccount(accountNumber));
+    if (!Number.isFinite(packageStart)) return throwError(() => new Error('Could not determine when the account package started.'));
 
     const from = new Date(packageStart);
     const to = new Date();
@@ -210,15 +214,40 @@ export class ShipmentAuditService {
     );
   }
 
+  private getAuditStart(packages: readonly CustomerPackageRecord[]): number {
+    let oldestOpenStart = Infinity;
+    let latestStart = -Infinity;
+    for (const entry of packages) {
+      if (entry.archived) continue;
+      const start = this.parseTimestamp(entry.createdAt);
+      if (!Number.isFinite(start)) continue;
+      latestStart = Math.max(latestStart, start);
+      if (entry.isActive && entry.usedShipments < entry.shipmentLimit) {
+        oldestOpenStart = Math.min(oldestOpenStart, start);
+      }
+    }
+    return Number.isFinite(oldestOpenStart) ? oldestOpenStart : latestStart;
+  }
+
   private buildAccountScan(accountNumber: string, apiShipments: SearchQueryAwb[]): Extract<AccountScanResult, { success: true }> {
     const customerPackages = this.adminData.getPackagesForAccount(accountNumber);
+    const start = this.getAuditStart(customerPackages);
+    if (!Number.isFinite(start)) throw new Error('Could not determine when the account package started.');
+
+    const chronologicalShipments = apiShipments.map((shipment) => {
+      const createdAt = this.parseTimestamp(shipment.ShipmentCreatedAt);
+      if (!Number.isFinite(createdAt)) throw new Error('Shipment creation time is missing or invalid.');
+      return { shipment, createdAt };
+    }).filter(({ createdAt }) => createdAt >= start)
+      .sort((first, second) => first.createdAt - second.createdAt);
+
     const storedPackageBills = customerPackages.flatMap((customerPackage) =>
       this.adminData.getPackageBillRecords(customerPackage.id)
         .flatMap((bill, billIndex) => bill && typeof bill === 'object'
-          ? [{ bill, billIndex, packageId: customerPackage.id }]
+          ? [{ bill, billIndex, packageId: customerPackage.id, packageStart: this.parseTimestamp(customerPackage.createdAt) }]
           : []),
     );
-    this.fillUnambiguousManifestMatches(accountNumber, apiShipments, storedPackageBills);
+    this.fillUnambiguousManifestMatches(accountNumber, chronologicalShipments.map(({ shipment }) => shipment), storedPackageBills, start);
 
     const packageBills = customerPackages.flatMap((customerPackage) =>
       this.adminData.getPackageBills(customerPackage.id).map((bill) => ({
@@ -227,28 +256,21 @@ export class ShipmentAuditService {
       })),
     );
     const localAwbs = new Set(packageBills.map(({ bill }) => this.normalizeAwb(bill.awbNumber)));
-    const apiAwbs = new Set(apiShipments.map((shipment) => this.normalizeAwb(shipment.BookingRefNo)));
+    const apiAwbs = new Set(chronologicalShipments.map(({ shipment }) => this.normalizeAwb(shipment.BookingRefNo)));
     const detectedAt = this.localTimestamp();
     const notifications: ShipmentAuditNotification[] = [];
     let externalShipmentsCounted = 0;
-    const chronologicalShipments = [...apiShipments].sort((first, second) =>
-      this.parseTimestamp(first.ShipmentCreatedAt ?? '') - this.parseTimestamp(second.ShipmentCreatedAt ?? ''),
-    );
 
-    for (const shipment of chronologicalShipments) {
+    for (const { shipment } of chronologicalShipments) {
       const awbNumber = String(shipment.BookingRefNo ?? '').trim();
       if (!awbNumber || localAwbs.has(this.normalizeAwb(awbNumber))) continue;
       if (this.hasExplicitAuditDecision(accountNumber, awbNumber)) continue;
 
-      const shipmentCreatedAt = shipment.ShipmentCreatedAt ?? '';
-      const hasCreationTimestamp = Number.isFinite(this.parseTimestamp(shipmentCreatedAt));
-      const assignment = hasCreationTimestamp
-        ? this.adminData.assignExternalShipmentToEligiblePackage(
-          accountNumber,
-          awbNumber,
-          this.billTimestamp(shipmentCreatedAt),
-        )
-        : null;
+      const assignment = this.adminData.assignExternalShipmentToEligiblePackage(
+        accountNumber,
+        awbNumber,
+        this.billTimestamp(shipment.ShipmentCreatedAt ?? ''),
+      );
       if (assignment) {
         localAwbs.add(this.normalizeAwb(awbNumber));
         externalShipmentsCounted += assignment.usageChange;
@@ -278,7 +300,7 @@ export class ShipmentAuditService {
       const awbNumber = bill.awbNumber.trim();
       if (!awbNumber || apiAwbs.has(this.normalizeAwb(awbNumber))) continue;
       const timestamp = this.parseTimestamp(bill.createdAt);
-      if (!Number.isFinite(timestamp) || timestamp > staleLocalCutoff) continue;
+      if (!Number.isFinite(timestamp) || timestamp < start || timestamp > staleLocalCutoff) continue;
 
       notifications.push({
         id: this.notificationId(accountNumber, 'package-awb-not-in-api', awbNumber),
@@ -344,7 +366,10 @@ export class ShipmentAuditService {
   private fillUnambiguousManifestMatches(
     accountNumber: string,
     apiShipments: SearchQueryAwb[],
-    storedPackageBills: Array<{ bill: { awbNumber: string; createdAt: string }; billIndex: number; packageId: number }>,
+    storedPackageBills: Array<{
+      bill: { awbNumber: string; createdAt: string }; billIndex: number; packageId: number; packageStart: number;
+    }>,
+    auditStart: number,
   ): void {
     const recordedAwbs = new Set(storedPackageBills
       .map(({ bill }) => this.normalizeAwb(bill.awbNumber))
@@ -355,10 +380,10 @@ export class ShipmentAuditService {
     const blankSlots = storedPackageBills.filter(({ bill }) => !this.normalizeAwb(bill.awbNumber));
     const slotCandidates = blankSlots.map((slot) => {
       const localCreatedAt = this.parseTimestamp(slot.bill.createdAt);
-      const shipments = Number.isFinite(localCreatedAt)
+      const shipments = localCreatedAt >= auditStart
         ? unmatchedShipments.filter((shipment) => {
           const manifestCreatedAt = this.parseTimestamp(shipment.ShipmentCreatedAt ?? '');
-          return Number.isFinite(manifestCreatedAt)
+          return manifestCreatedAt >= slot.packageStart
             && Math.abs(manifestCreatedAt - localCreatedAt) <= MANIFEST_MATCH_WINDOW_MS;
         })
         : [];
@@ -579,8 +604,7 @@ export class ShipmentAuditService {
   }
 
   private sqlTimestamp(date: Date): string {
-    const timestamp = this.formatLocalTimestamp(date).replace('T', ' ');
-    return `${timestamp}.${String(date.getMilliseconds()).padStart(3, '0')}`;
+    return this.formatLocalTimestamp(date).replace('T', ' ');
   }
 
   private localTimestamp(): string {
@@ -590,7 +614,7 @@ export class ShipmentAuditService {
   private formatLocalTimestamp(date: Date): string {
     const datePart = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
     const timePart = [date.getHours(), date.getMinutes(), date.getSeconds()].map((part) => String(part).padStart(2, '0')).join(':');
-    return `${datePart}T${timePart}`;
+    return `${datePart}T${timePart}.${String(date.getMilliseconds()).padStart(3, '0')}`;
   }
 
   private errorMessage(error: unknown): string {

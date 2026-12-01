@@ -106,19 +106,20 @@ export class SearchQueryService {
   }
 
   searchAllAccountShipments(
-    accountNumbers: string[],
-    dateFrom: string,
+    windows: Array<{ accountNumber: string; dateFrom: string }>,
     dateToExclusive: string,
   ): Observable<SearchQueryResponse> {
-    const accounts = [...new Set(accountNumbers.map((account) => account.trim()).filter(Boolean))];
-    const accountFilter = accounts
-      .map((account) => "'" + account.replace(/'/g, "''") + "'")
-      .join(',');
+    const accountFilter = windows.map(({ accountNumber, dateFrom }) => {
+      const safeAccountNumber = accountNumber.trim().replace(/'/g, "''");
+      const safeDateFrom = dateFrom.replace(/'/g, "''");
+      return `(AccountNo = '${safeAccountNumber}' AND CrDt >= '${safeDateFrom}')`;
+    }).join(' OR ');
+
     const request: SearchQueryRequest = {
       DataBase: null,
       DateFrom: '',
       DateTo: '',
-      SqlString: `Select AWBNo as BookingRefNo, Convert(varchar,BillDate,103) PickupReadyDate, Convert(varchar(23),CrDt,121) as ShipmentCreatedAt, Consignee AS SendersName, AccountNo as CustCode, Destination as Origin, NoofPieces, Weight AS ShipmentWeight, ShipperRef from PreAlertAWB where 1=1 and CrDt >= '${dateFrom}' and CrDt < '${dateToExclusive}' and IsNull(AccountNo, '') <> '' and AccountNo in (${accountFilter}) order by CrDt, Awbno`,
+      SqlString: `Select AWBNo as BookingRefNo, Convert(varchar,BillDate,103) PickupReadyDate, Convert(varchar(23),CrDt,121) as ShipmentCreatedAt, Consignee AS SendersName, AccountNo as CustCode, Destination as Origin, NoofPieces, Weight AS ShipmentWeight, ShipperRef from PreAlertAWB where CrDt < '${dateToExclusive}' and IsNull(AccountNo, '') <> '' and (${accountFilter}) order by CrDt, Awbno`,
       UserID: this.sharedAuditCredentials.userId,
       UserPwd: this.sharedAuditCredentials.userPwd,
     };

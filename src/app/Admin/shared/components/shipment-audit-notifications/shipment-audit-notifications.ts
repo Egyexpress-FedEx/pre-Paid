@@ -22,7 +22,7 @@ export class ShipmentAuditNotifications {
     this.isOpen.update((open) => !open);
   }
 
-  protected packagesFor(notification: ShipmentAuditNotification): CustomerPackageRecord[] {
+  protected packagesFor(notification: ShipmentAuditNotification): readonly CustomerPackageRecord[] {
     return this.audit.getPackagesForAccount(notification.accountNumber);
   }
 

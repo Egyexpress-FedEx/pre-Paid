@@ -8,7 +8,7 @@ const SHEET_NAMESPACE = 'http://schemas.openxmlformats.org/spreadsheetml/2006/ma
 interface ExcelSheet {
   name: string;
   columns: readonly { label: string; width: number }[];
-  rows: readonly (readonly (string | number)[])[];
+  rows: readonly (readonly (string | number | Date)[])[];
   formatHeader?: boolean;
 }
 
@@ -43,6 +43,12 @@ export class ExcelExportService {
       const cells = row.map((value, columnIndex) => {
         const reference = `${this.columnName(columnIndex + 1)}${rowNumber}`;
         if (typeof value === 'number') return `<c r="${reference}"><v>${value}</v></c>`;
+        if (value instanceof Date) {
+          const serial = value.getTime() / 86_400_000 + 25_569;
+          return Number.isFinite(serial)
+            ? `<c r="${reference}" s="2"><v>${serial}</v></c>`
+            : this.inlineStringCell(reference, '', '');
+        }
         return this.inlineStringCell(reference, value, header ? ' s="1"' : '');
       }).join('');
       return `<row r="${rowNumber}"${header ? ' ht="26" customHeight="1"' : ''}>${cells}</row>`;
@@ -104,15 +110,17 @@ export class ExcelExportService {
 
   private workbookStyles(): string {
     return XML_HEADER + `<styleSheet xmlns="${SHEET_NAMESPACE}">` +
+      '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd mmm yyyy"/></numFmts>' +
       '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
       '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
       '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
       '<fill><patternFill patternType="solid"><fgColor rgb="FF233D53"/><bgColor indexed="64"/></patternFill></fill></fills>' +
       '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
       '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1">' +
-      '<alignment vertical="center" wrapText="1"/></xf></cellXfs>' +
+        '<alignment vertical="center" wrapText="1"/></xf>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>' +
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   }
 

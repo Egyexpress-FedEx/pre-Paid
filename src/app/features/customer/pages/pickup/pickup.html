@@ -1,0 +1,211 @@
+<main class="pickup-page">
+  <header class="pickup-heading">
+    <div>
+      <h1>Schedule a pickup</h1>
+      <p>Arrange a courier collection for your shipments.</p>
+    </div>
+    @if (hasAccount()) {
+      <a class="pickup-button" routerLink="/customer/pickup-requested">
+        <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> Pickup Requested
+      </a>
+    }
+  </header>
+
+  @if (hasAccount()) {
+    <form #pickupForm class="pickup-form" novalidate
+      (input)="validatePickup(pickupForm)" (change)="validatePickup(pickupForm)"
+      (reset)="$event.preventDefault(); resetPickup(pickupForm)"
+      (submit)="$event.preventDefault(); submitPickup(pickupForm)">
+      <section class="pickup-panel" aria-labelledby="pickup-address-heading">
+        <header class="pickup-section-heading">
+          <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+          <h2 id="pickup-address-heading">Collection address</h2>
+        </header>
+        <div class="pickup-panel-body">
+          @if (addressLoading()) {
+            <p class="pickup-notice" role="status">Loading your saved collection address…</p>
+          }
+          @if (addressError()) {
+            <p class="pickup-notice pickup-notice--warning" role="alert">{{ addressError() }}</p>
+          }
+          <div class="pickup-fields">
+            <label>Company name <span>*</span>
+              <input class="form-control" name="company" [formControl]="address.controls.company" autocomplete="organization" required>
+            </label>
+            <label>Contact person
+              <input class="form-control" name="contact" [formControl]="address.controls.contact" autocomplete="name">
+            </label>
+            <label class="pickup-field--wide">Address line 1 <span>*</span>
+              <input class="form-control" name="address" [formControl]="address.controls.address" autocomplete="address-line1" placeholder="Building number and street name" required>
+            </label>
+            <label class="pickup-field--wide">Address line 2 (area)
+              <input class="form-control" name="area" [formControl]="address.controls.area" autocomplete="address-line2" placeholder="Area, floor or nearby landmark">
+            </label>
+            <label>Collection city <span>*</span>
+              <select class="form-select" name="city" [formControl]="address.controls.city" autocomplete="address-level2"
+                [attr.aria-busy]="dropdowns.citiesLoading()" (focus)="dropdowns.loadCities()" required>
+                <option value="">{{ dropdowns.citiesLoading() ? 'Loading cities…' : 'Select a city' }}</option>
+                @for (city of dropdowns.cities(); track city.cl_CodeID) {
+                  <option [value]="city.cl_CodeID">{{ city.cl_CodeName }}</option>
+                }
+              </select>
+              @if (dropdowns.citiesError()) { <small class="pickup-error-text" role="alert">{{ dropdowns.citiesError() }}</small> }
+            </label>
+            <label>Telephone <span>*</span>
+              <input class="form-control" name="telephone" [formControl]="address.controls.telephone" type="tel" autocomplete="tel" required>
+            </label>
+            <label>Mobile number
+              <input class="form-control" name="mobile" [formControl]="address.controls.mobile" type="tel" autocomplete="tel-national">
+            </label>
+            <label>Email
+              <input class="form-control" name="email" [formControl]="address.controls.email" type="email" autocomplete="email">
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="pickup-panel" aria-labelledby="pickup-shipment-heading">
+        <header class="pickup-section-heading">
+          <i class="fa-solid fa-box" aria-hidden="true"></i>
+          <h2 id="pickup-shipment-heading">Shipment details</h2>
+        </header>
+        <div class="pickup-panel-body pickup-fields">
+          <label>Packages <span>*</span>
+            <input class="form-control" name="packages" type="number" min="1" step="1" required>
+          </label>
+          <label>Number of shipments <span>*</span>
+            <input class="form-control" name="shipments" type="number" min="1" step="1" required>
+          </label>
+          <label>Total weight (kg) <span>*</span>
+            <input class="form-control" name="weight" type="number" [min]="minimumWeight()" step="0.01" required>
+          </label>
+          <label>Service <span>*</span>
+            <select class="form-select" name="service" (focus)="dropdowns.loadServices()" [attr.aria-busy]="dropdowns.servicesLoading()" required>
+              <option value="">{{ dropdowns.servicesLoading() ? 'Loading services…' : 'Select a service' }}</option>
+              @for (service of dropdowns.services(); track service.cl_CodeID) {
+                <option [value]="service.cl_CodeID">{{ service.cl_CodeName }}</option>
+              }
+            </select>
+            @if (dropdowns.servicesError()) { <small class="pickup-error-text" role="alert">{{ dropdowns.servicesError() }}</small> }
+          </label>
+          <label>Product <span>*</span>
+            <input class="form-control" name="product" placeholder="Contents or packaging type" required>
+          </label>
+          <label>Vehicle <span>*</span>
+            <select class="form-select" name="vehicle" required>
+              <option value="">Select a vehicle</option><option value="VAN">Van</option>
+              <option value="BIKE">Bike</option><option value="TRUCK">Truck</option>
+            </select>
+          </label>
+          <fieldset class="pickup-field--wide pickup-dimensions">
+            <legend>Dimensions <span>*</span></legend>
+            <div class="pickup-fields pickup-fields--three">
+              <label>Length (cm)<input class="form-control" name="length" type="number" min="0.01" step="any" required></label>
+              <label>Width (cm)<input class="form-control" name="width" type="number" min="0.01" step="any" required></label>
+              <label>Height (cm)<input class="form-control" name="height" type="number" min="0.01" step="any" required></label>
+            </div>
+          </fieldset>
+          <label class="pickup-field--wide">Pickup instructions <span>*</span>
+            <textarea class="form-control" name="instructions" rows="2" placeholder="Instructions for the courier" required></textarea>
+          </label>
+        </div>
+      </section>
+
+      <section #scheduleSection class="pickup-panel pickup-schedule" aria-labelledby="pickup-time-heading">
+        <header class="pickup-section-heading">
+          <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+          <h2 id="pickup-time-heading">Collection window</h2>
+        </header>
+        <div class="pickup-panel-body">
+          <p class="pickup-hint" id="pickup-hours">{{ hoursDescription() }}</p>
+          <div class="pickup-fields pickup-fields--three" (focusin)="activateSchedule()">
+            <label>Pickup date <span>*</span>
+              <input #dateField class="form-control" name="date" type="date" [min]="clock().date" [value]="pickupDate()"
+                (change)="setPickupDate(dateField.value); dateField.value = pickupDate()" aria-describedby="pickup-hours" required>
+            </label>
+            <label>Earliest time <span>*</span>
+              <input #startField class="form-control" name="from" type="time" [disabled]="workdayEnded()"
+                [value]="earliestTime()" [min]="minimumStart()" [attr.max]="maximumStart() || null"
+                (input)="setEarliestTime(startField.value)" aria-describedby="pickup-hours" required>
+            </label>
+            <label>Latest time <span>*</span>
+              <input #endField class="form-control" name="until" type="time" [disabled]="workdayEnded()"
+                [value]="latestTime()" [attr.min]="minimumEnd() || null" [attr.max]="maximumEnd() || null"
+                (input)="setLatestTime(endField.value)" aria-describedby="pickup-hours" required>
+            </label>
+          </div>
+          @if (dateNotice()) { <p class="pickup-notice" role="status">{{ dateNotice() }}</p> }
+          @if (scheduleError()) { <p class="pickup-notice pickup-notice--warning" role="status">{{ scheduleError() }}</p> }
+          @if (workdayEnded()) {
+            <button class="pickup-button" type="button" (click)="requestNextWorkingDay()">Move to next working day</button>
+          }
+        </div>
+      </section>
+
+      @if (submissionError()) { <p class="pickup-notice pickup-notice--warning" role="alert">{{ submissionError() }}</p> }
+      <footer class="pickup-form-footer">
+        <p id="pickup-validation">{{ !requiredFieldsValid() ? validationMessage() : '* Required fields' }}</p>
+        <div class="pickup-actions">
+          <button class="pickup-button" type="reset" [disabled]="submitting()">Clear form</button>
+          <button class="pickup-button pickup-button--primary" type="submit" [disabled]="!canSubmit()" aria-describedby="pickup-validation">
+            <i class="fa-solid" [class.fa-spinner]="submitting()" [class.fa-spin]="submitting()" [class.fa-truck]="!submitting()" aria-hidden="true"></i>
+            {{ submitting() ? 'Booking…' : 'Schedule pickup' }}
+          </button>
+        </div>
+      </footer>
+    </form>
+
+    <dialog #bookingDialog class="pickup-dialog" aria-labelledby="pickup-success-title" (cancel)="$event.preventDefault()">
+      <header><h2 id="pickup-success-title">Pickup booked</h2></header>
+      <div class="pickup-dialog-body">
+        <p>Use this number to follow up on your pickup.</p>
+        <div class="pickup-reference">
+          <div><small>Booking number</small><strong>{{ bookingNumber() }}</strong></div>
+          <button class="pickup-button" type="button" (click)="copyBookingNumber()">Copy number</button>
+        </div>
+        @if (copyStatus()) { <p class="pickup-hint" role="status">{{ copyStatus() }}</p> }
+      </div>
+      <footer class="pickup-actions">
+        <button class="pickup-button" type="button" (click)="createAnotherPickup(pickupForm)">Create another pickup</button>
+        <button class="pickup-button pickup-button--primary" type="button" (click)="managePickup()">View pickup request</button>
+      </footer>
+    </dialog>
+  } @else if (clientReady()) {
+    <section class="pickup-panel pickup-empty">
+      <i class="fa-solid fa-id-card" aria-hidden="true"></i>
+      <h2>A customer account is required</h2>
+      <p>Sign in with a customer account to schedule a pickup.</p>
+    </section>
+  } @else {
+    <div class="pickup-panel pickup-empty" role="status"><p>Loading pickup form…</p></div>
+  }
+</main>
+
+<dialog #afterHoursDialog class="pickup-dialog" aria-labelledby="pickup-cutoff-title" (cancel)="declineNextDay()">
+  <header><h2 id="pickup-cutoff-title">Book for the next working day?</h2></header>
+  <div class="pickup-dialog-body"><p>{{ cutoffDescription() }}</p></div>
+  <footer class="pickup-actions">
+    <button class="pickup-button" type="button" (click)="declineNextDay()">Keep current date</button>
+    <button class="pickup-button pickup-button--primary" type="button" (click)="acceptNextDay()">Change date</button>
+  </footer>
+</dialog>
+<dialog #returnTodayDialog class="pickup-dialog" aria-labelledby="pickup-today-title" (cancel)="closeReturnToday()">
+  <header><h2 id="pickup-today-title">Pickup date changed to today</h2></header>
+  <div class="pickup-dialog-body"><p>{{ returnTodayMessage() }}</p></div>
+  <footer class="pickup-actions"><button class="pickup-button pickup-button--primary" type="button" (click)="closeReturnToday()">Done</button></footer>
+</dialog>
+<dialog #weekendDialog class="pickup-dialog" aria-labelledby="pickup-weekend-title" (cancel)="closeWeekendNotice()">
+  <header><h2 id="pickup-weekend-title">Pickup moved to the next working day</h2></header>
+  <div class="pickup-dialog-body"><p>{{ weekendMessage() }}</p></div>
+  <footer class="pickup-actions"><button class="pickup-button pickup-button--primary" type="button" (click)="closeWeekendNotice()">Done</button></footer>
+</dialog>
+<dialog #latestLimitDialog class="pickup-dialog" aria-labelledby="pickup-limit-title" (cancel)="closeLatestLimit()">
+  <header><h2 id="pickup-limit-title">Time outside collection hours</h2></header>
+  <div class="pickup-dialog-body"><p>{{ latestLimitMessage() }}</p></div>
+  <footer class="pickup-actions"><button class="pickup-button pickup-button--primary" type="button" (click)="closeLatestLimit()">Choose another time</button></footer>
+</dialog>
+<dialog #errorDialog class="pickup-dialog" aria-labelledby="pickup-error-title">
+  <header><h2 id="pickup-error-title">Pickup could not be booked</h2></header>
+  <div class="pickup-dialog-body"><p>{{ submissionError() }}</p></div>
+  <footer class="pickup-actions"><button class="pickup-button pickup-button--primary" type="button" (click)="closeBookingError()">Done</button></footer>
+</dialog>

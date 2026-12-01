@@ -1,0 +1,217 @@
+<main class="pickup-page">
+  <header class="pickup-heading">
+    <div>
+      <h1>Pickup Requested</h1>
+      <p>Review collection dates and track the status of your pickup requests.</p>
+    </div>
+    @if (hasAccount()) {
+      <a class="pickup-button pickup-button--primary" routerLink="/customer/pickup">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i> Schedule pickup
+      </a>
+    }
+  </header>
+
+  @if (hasAccount()) {
+    <section class="pickup-panel pickup-results" aria-labelledby="bookings-title">
+      <div class="pickup-results-toolbar">
+        <div class="pickup-results-heading">
+          <div>
+            <h2 id="bookings-title">Pickup bookings</h2>
+            <p role="status">{{ filteredRows().length }} bookings found</p>
+          </div>
+          <div class="pickup-actions">
+            <button class="pickup-button" type="button" (click)="refresh()" [disabled]="busy()">
+              <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Refresh
+            </button>
+            <button class="pickup-button pickup-button--excel" type="button" [disabled]="busy() || !filteredRows().length || exporting()" (click)="exportPreview()">
+              <i class="fa-solid fa-file-excel" aria-hidden="true"></i> {{ exporting() ? 'Exporting…' : 'Export Excel' }}
+            </button>
+          </div>
+        </div>
+        <div class="pickup-search-controls">
+          <form role="search" class="pickup-search" (submit)="$event.preventDefault(); searchBooking()">
+            <label class="visually-hidden" for="booking-search">Pickup number</label>
+            <input #searchInput id="booking-search" class="form-control" type="search" name="booking-search"
+              placeholder="Search pickup number" [value]="bookingSearch()" (input)="updateBookingSearch(searchInput.value)">
+            @if (bookingSearch()) {
+              <button class="pickup-button" type="button" aria-label="Clear pickup search" (click)="clearBookingSearch()">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+              </button>
+            }
+            <button class="pickup-button" type="submit" aria-label="Search pickup number">
+              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            </button>
+          </form>
+          <label class="pickup-origin">
+            <span class="visually-hidden">Origin city</span>
+            <select #originField class="form-select" [value]="origin()" (focus)="dropdowns.loadCities()"
+              [attr.aria-busy]="dropdowns.citiesLoading()" (change)="changeOrigin(originField.value)">
+              <option value="">{{ dropdowns.citiesLoading() ? 'Loading cities…' : 'All origin cities' }}</option>
+              @for (city of dropdowns.cities(); track city.cl_CodeID) {
+                <option [value]="city.cl_CodeID">{{ city.cl_CodeName }}</option>
+              }
+            </select>
+          </label>
+          <button class="pickup-button" type="button" (click)="openFilters()">Filters</button>
+        </div>
+        @if (dropdowns.citiesError()) { <p class="pickup-error-text" role="alert">{{ dropdowns.citiesError() }}</p> }
+        @if (dropdowns.servicesError()) {
+          <p class="pickup-hint">Service names are unavailable. Service codes are shown in the table.</p>
+        }
+        @if (!isDefaultView()) {
+          <div class="pickup-filter-summary">
+            <p>
+              @if (filters().number.trim()) { Pickup {{ filters().number }} · }
+              @if (filters().status) { {{ filters().status }} · }
+              @if (filters().from || filters().to) {
+                Created {{ filters().from ? ((filters().from + 'T00:00:00Z') | date:'dd MMM yyyy':'UTC') : 'any date' }}
+                to {{ filters().to ? ((filters().to + 'T00:00:00Z') | date:'dd MMM yyyy':'UTC') : 'any date' }}
+              } @else { All dates }
+            </p>
+            <button class="pickup-link" type="button" (click)="viewAll()">Clear filters</button>
+          </div>
+        }
+      </div>
+
+      <div class="pickup-table-wrap" [attr.aria-busy]="busy()">
+        @if (busy()) {
+          <div class="pickup-empty" role="status"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><h3>Loading pickups…</h3></div>
+        } @else if (loadError()) {
+          <div class="pickup-empty">
+            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+            <h3>Unable to load pickups</h3><p role="alert">{{ loadError() }}</p>
+            <button class="pickup-button" type="button" (click)="refresh()">Try again</button>
+          </div>
+        } @else if (visibleRows().length) {
+          <table class="pickup-table" role="table" aria-labelledby="bookings-title">
+            <thead role="rowgroup"><tr role="row">
+              <th role="columnheader" scope="col">Pickup number</th><th role="columnheader" scope="col">Pickup date and time</th>
+              <th role="columnheader" scope="col">Collection address</th><th role="columnheader" scope="col">Status</th>
+              <th role="columnheader" scope="col">Service</th><th role="columnheader" scope="col">Created</th>
+            </tr></thead>
+            <tbody role="rowgroup">
+              @for (row of visibleRows(); track row.number) {
+                <tr role="row" class="pickup-booking-row">
+                  <th scope="row" role="rowheader" class="pickup-number">
+                    <div>
+                      <strong>{{ row.number }}</strong>
+                      <button class="pickup-link pickup-copy" type="button" title="Copy pickup number"
+                        [attr.aria-label]="'Copy pickup number ' + row.number" (click)="copyNumber(row.number)">
+                        <i class="fa-regular fa-copy" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  </th>
+                  <td role="cell" class="pickup-window">
+                    <span class="pickup-mobile-label" aria-hidden="true">Pickup date and time</span>
+                    <strong>{{ row.date ? ((row.date + 'T00:00:00Z') | date:'dd MMM yyyy':'UTC') : '—' }}</strong>
+                    <small>{{ row.time }}</small>
+                  </td>
+                  <td role="cell" class="pickup-location">
+                    <span class="pickup-mobile-label" aria-hidden="true">Collection address</span>
+                    <strong>{{ row.name }}</strong>
+                    @if (row.address || row.city) { <small>{{ row.address }}{{ row.address && row.city ? ' · ' : '' }}{{ row.city }}</small> }
+                  </td>
+                  <td role="cell" class="pickup-status-cell">
+                    <span class="pickup-status" [class.pickup-status--cancelled]="row.status === 'Booking Cancelled' || row.status === 'Wrong Address'"
+                      [class.pickup-status--scheduled]="row.status === 'Pickup Scheduled'" [class.pickup-status--completed]="row.status === 'Pickup Done'">
+                      {{ row.status }}
+                    </span>
+                  </td>
+                  <td role="cell" class="pickup-service">
+                    <span class="pickup-mobile-label" aria-hidden="true">Service</span>{{ row.service }}
+                  </td>
+                  <td role="cell" class="pickup-created">
+                    <span class="pickup-mobile-label" aria-hidden="true">Created</span>
+                    {{ row.created ? ((row.created + 'T00:00:00Z') | date:'dd MMM yyyy':'UTC') : '—' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <div class="pickup-empty">
+            <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>
+            <h3>{{ isDefaultView() ? 'No pickups yet' : 'No pickups match your filters' }}</h3>
+            @if (isDefaultView()) { <a class="pickup-link" routerLink="/customer/pickup">Schedule a pickup</a> }
+            @else { <button class="pickup-link" type="button" (click)="viewAll()">View all pickups</button> }
+          </div>
+        }
+      </div>
+
+      @if (filteredRows().length) {
+        <footer class="pickup-pagination">
+          <span>Showing {{ firstRow() }}–{{ lastRow() }} of {{ filteredRows().length }}</span>
+          @if (pageCount() > 1) {
+            <nav class="pickup-actions" aria-label="Pickup pages">
+              <button class="pickup-button" type="button" [disabled]="page() === 1" (click)="goToPage(page() - 1)">Previous</button>
+              @for (number of pages(); track number) {
+                <button class="pickup-button pickup-page-index" type="button" [class.is-current]="page() === number"
+                  [attr.aria-current]="page() === number ? 'page' : null" [attr.aria-label]="'Page ' + number"
+                  (click)="goToPage(number)">{{ number }}</button>
+              }
+              <span class="pickup-page-count">Page {{ page() }} of {{ pageCount() }}</span>
+              <button class="pickup-button" type="button" [disabled]="page() === pageCount()" (click)="goToPage(page() + 1)">Next</button>
+            </nav>
+          }
+        </footer>
+      }
+    </section>
+    @if (message()) { <p class="pickup-notice" role="status">{{ message() }}</p> }
+  } @else if (clientReady()) {
+    <section class="pickup-panel pickup-empty">
+      <i class="fa-solid fa-id-card" aria-hidden="true"></i>
+      <h2>A customer account is required</h2>
+      <p>Sign in with a customer account to view pickup requests.</p>
+    </section>
+  } @else {
+    <div class="pickup-panel pickup-empty" role="status"><p>Loading pickup requests…</p></div>
+  }
+</main>
+
+<dialog #filterDialog class="pickup-dialog pickup-filter-drawer" aria-labelledby="pickup-filter-title">
+  <form (submit)="$event.preventDefault(); applyFilters()">
+    <header class="pickup-dialog-heading">
+      <h2 id="pickup-filter-title">Filter pickups</h2>
+      <button class="btn-close" type="button" aria-label="Close filters" (click)="closeFilters()"></button>
+    </header>
+    <div class="pickup-dialog-body pickup-filter-fields">
+      <div class="pickup-fields">
+        <label>Created from
+          <input #from class="form-control" name="from" type="date" [value]="draft().from" [disabled]="draftSearchesAllDates()" (input)="setDraft('from', from.value)">
+        </label>
+        <label>Created to
+          <input #to class="form-control" name="to" type="date" [value]="draft().to" [disabled]="draftSearchesAllDates()" (input)="setDraft('to', to.value)">
+        </label>
+      </div>
+      @if (draftSearchesAllDates()) { <p class="pickup-hint">City, name, pickup number and status searches cover all dates.</p> }
+      <label>Recipient name
+        <input #nameField class="form-control" name="address" [value]="draft().address" (input)="setDraft('address', nameField.value)">
+      </label>
+      <label>Pickup number
+        <input #bookingField class="form-control" name="number" [value]="draft().number" (input)="setDraft('number', bookingField.value)">
+      </label>
+      <label>Status
+        <select #statusField class="form-select" name="status" [value]="draft().status" (change)="setDraft('status', statusField.value)">
+          <option value="">All statuses</option><option>Collected</option><option>Pending</option><option>Verification Pending</option>
+        </select>
+      </label>
+      @if (filterError()) { <p class="pickup-notice pickup-notice--warning" role="alert">{{ filterError() }}</p> }
+    </div>
+    <footer class="pickup-actions">
+      <button class="pickup-button" type="button" (click)="clearDraft()">Clear filters</button>
+      <button class="pickup-button pickup-button--primary" type="submit">Apply filters</button>
+    </footer>
+  </form>
+</dialog>
+<dialog #noticeDialog class="pickup-dialog" aria-labelledby="pickup-notice-title">
+  <header><h2 id="pickup-notice-title">{{ noticeTitle() }}</h2></header>
+  <div class="pickup-dialog-body"><p>{{ noticeText() }}</p></div>
+  <footer class="pickup-actions"><button class="pickup-button pickup-button--primary" type="button" (click)="closeNotice()">Done</button></footer>
+</dialog>
+@if (copyToast(); as toast) {
+  <div class="pickup-toast" role="status">
+    <i class="fa-solid" [class.fa-circle-check]="toast.success" [class.fa-circle-exclamation]="!toast.success" aria-hidden="true"></i>
+    <span>{{ toast.message }}</span>
+    <button class="btn-close" type="button" aria-label="Dismiss message" (click)="dismissCopyToast()"></button>
+  </div>
+}

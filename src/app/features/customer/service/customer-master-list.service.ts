@@ -24,10 +24,18 @@ export class CustomerMasterListService {
   }
 
   getServiceTypes(userId: string, userPwd: string): Observable<ServiceTypeResponse> {
+    return this.getServices(userId, userPwd, " and Category<>'I' and codeid not in ('RTS')");
+  }
+
+  getPickupServiceTypes(userId: string, userPwd: string): Observable<ServiceTypeResponse> {
+    return this.getServices(userId, userPwd, " and Category<>'I'");
+  }
+
+  private getServices(userId: string, userPwd: string, filter: string): Observable<ServiceTypeResponse> {
     const request: ServiceTypeRequest = {
       UserId: userId,
       UserPwd: userPwd,
-      Filter: " and Category<>'I' and codeid not in ('RTS')",
+      Filter: filter,
       MasterType: 'SERV',
     };
 

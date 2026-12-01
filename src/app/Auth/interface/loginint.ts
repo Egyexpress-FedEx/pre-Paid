@@ -11,6 +11,8 @@ export interface LoginResponse {
 
 export interface UserCredentials {
   CoCode: string;
+  AccountNo?: string;
+  ActiveDataBase?: string;
   DivCode: string;
   ShipmentType: string;
   UserID: string;

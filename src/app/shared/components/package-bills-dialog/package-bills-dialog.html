@@ -1,46 +1,59 @@
-@if (isOpen()) {
-  <div class="package-bills-backdrop" (click)="closed.emit()">
-    <section
-      class="package-bills-dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="package-bills-title"
-      (click)="$event.stopPropagation()">
-      <header class="package-bills-dialog__header">
-        <div class="package-bills-dialog__heading">
-          <span class="package-bills-dialog__icon" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span>
-          <div>
-            <span class="package-bills-dialog__eyebrow">SHIPMENT BILLS</span>
-            <h2 id="package-bills-title">{{ packageTitle() }}</h2>
-          </div>
-        </div>
-        <button class="package-bills-dialog__close" type="button" aria-label="Close" (click)="closed.emit()">
-          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-        </button>
-      </header>
+<dialog #dialog class="package-bills-dialog" aria-labelledby="package-bills-title"
+  (close)="closed.emit()" (click)="$event.target === dialog && dialog.close()">
+  <header class="package-bills-dialog__header">
+    <div class="package-bills-dialog__heading">
+      <span class="package-bills-dialog__icon" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span>
+      <div>
+        <h2 id="package-bills-title">Shipment bills</h2>
+        <p>{{ packageTitle() }}</p>
+      </div>
+    </div>
+    <button class="package-bills-dialog__close" type="button" aria-label="Close shipment bills"
+      (click)="dialog.close()">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+  </header>
 
-      @if (bills().length > 0) {
-        <div class="package-bills-dialog__body">
-          <p class="package-bills-dialog__count">{{ bills().length }} shipment {{ bills().length === 1 ? 'bill' : 'bills' }}</p>
-          <ul class="package-bills-list">
-            @for (bill of bills(); track bill.awbNumber) {
-              <li class="package-bills-list__item">
-                <span class="package-bills-list__icon" aria-hidden="true"><i class="fa-solid fa-barcode"></i></span>
-                <div class="package-bills-list__details">
-                  <strong>{{ bill.awbNumber }}</strong>
-                  <time [attr.datetime]="bill.createdAt">{{ formatDate(bill.createdAt) }}</time>
-                </div>
-              </li>
-            }
-          </ul>
-        </div>
-      } @else {
-        <div class="package-bills-empty">
-          <span class="package-bills-empty__icon" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
-          <h3>No shipment bills yet</h3>
-          <p>You haven't created any shipment bills for this package yet.</p>
-        </div>
+  @if (bills().length > 0) {
+    <div class="package-bills-dialog__body">
+      @if (bills().length > pageSize) {
+        <label for="package-awb-search" class="visually-hidden">Find by AWB number</label>
+        <input #awbSearch id="package-awb-search" class="form-control mb-3" type="search"
+          placeholder="Find by AWB number" [value]="search()" (input)="setSearch(awbSearch.value)">
       }
-    </section>
-  </div>
-}
+
+      <p class="package-bills-dialog__count" role="status">
+        {{ matchingBills().length }} shipment {{ matchingBills().length === 1 ? 'bill' : 'bills' }}
+      </p>
+      <ul class="package-bills-list">
+        @for (bill of pageBills(); track bill.awbNumber) {
+          <li class="package-bills-list__item">
+            <span class="package-bills-list__icon" aria-hidden="true"><i class="fa-solid fa-barcode"></i></span>
+            <div class="package-bills-list__details">
+              <strong>{{ bill.awbNumber }}</strong>
+              <time [attr.datetime]="bill.createdAt">{{ formatDate(bill.createdAt) }}</time>
+            </div>
+          </li>
+        } @empty {
+          <li class="package-bills-list__empty">No shipment bills match this AWB number.</li>
+        }
+      </ul>
+
+      @if (pageCount() > 1) {
+        <nav class="package-bills-dialog__pagination" aria-label="Shipment bill pages">
+          <button class="btn btn-sm btn-outline-secondary" type="button" aria-label="Previous bill page"
+            [disabled]="currentPage() === 1" (click)="goToPage(currentPage() - 1)">Previous</button>
+          <span aria-live="polite">Page {{ currentPage() }} of {{ pageCount() }}</span>
+          <button class="btn btn-sm btn-outline-secondary" type="button" aria-label="Next bill page"
+            [disabled]="currentPage() === pageCount()" (click)="goToPage(currentPage() + 1)">Next</button>
+        </nav>
+      }
+    </div>
+  } @else {
+    <div class="package-bills-empty">
+      <span class="package-bills-empty__icon" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
+      <h3>No shipment bills yet</h3>
+      <p>Shipment bills for this package will appear here.</p>
+    </div>
+  }
+</dialog>

@@ -1,0 +1,41 @@
+@use "sass:map";
+@use "sass:string";
+@use "@fortawesome/fontawesome-free/scss/variables" as fa;
+@use "@fortawesome/fontawesome-free/scss/core";
+
+// Includes icons selected by Angular class bindings and navigation config.
+$portal-icons:
+  arrow-down, arrow-left, arrow-right, arrow-right-arrow-left,
+  arrow-right-from-bracket, arrow-up, arrow-up-right-dots, arrow-up-right-from-square,
+  arrows-rotate, barcode, bars, bell, binoculars, box, box-open, boxes-stacked,
+  check, chevron-down, chevron-left, chevron-right, circle-check, circle-exclamation,
+  circle-info, circle-plus, clipboard, clipboard-list, clock-rotate-left, copy, cubes-stacked,
+  download, envelope, eye, eye-slash, file-circle-check, file-excel, file-lines, file-pdf,
+  gauge-high, headset, house, id-card, list, list-check, location-dot, lock,
+  magnifying-glass, minus, plus, print, receipt, rotate, rotate-right, spinner,
+  trash-can, triangle-exclamation, truck, user, users, warehouse, xmark;
+
+@each $name in $portal-icons {
+  $glyph: map.get(fa.$icons, $name);
+  @if $glyph == null {
+    @error "Unknown Font Awesome icon: #{$name}";
+  }
+
+  .fa-#{$name} {
+    #{fa.$icon-property}: string.unquote('"#{$glyph}"');
+  }
+}
+
+.fa-spin {
+  animation: fa-spin 2s linear infinite;
+}
+
+@keyframes fa-spin {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fa-spin {
+    animation: none;
+  }
+}

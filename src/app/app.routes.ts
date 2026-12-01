@@ -5,6 +5,10 @@ import { visitorGuard } from './core/auth/visitor.guard';
 
 const loadMyShipments = () =>
   import('./features/customer/pages/my-shipments/my-shipments').then((component) => component.MyShipments);
+const loadPickup = () =>
+  import('./features/customer/pages/pickup/pickup').then((component) => component.Pickup);
+const loadPickupRequested = () =>
+  import('./features/customer/pages/pickup-requested/pickup-requested').then((component) => component.PickupRequested);
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'login' },
@@ -38,6 +42,8 @@ export const routes: Routes = [
       import('./layouts/customer-layout/customer-layout').then((component) => component.CustomerLayout),
     children: [
       { path: 'my-shipments', loadComponent: loadMyShipments },
+      { path: 'pickup', loadComponent: loadPickup },
+      { path: 'pickup-requested', loadComponent: loadPickupRequested },
       {
         path: 'print-awb',
         loadComponent: () =>
@@ -67,6 +73,8 @@ export const routes: Routes = [
       import('./layouts/customer-layout/customer-layout').then((component) => component.CustomerLayout),
     children: [
       { path: 'my-shipments', loadComponent: loadMyShipments },
+      { path: 'pickup', loadComponent: loadPickup },
+      { path: 'pickup-requested', loadComponent: loadPickupRequested },
       {
         path: 'print-awb',
         loadComponent: () =>

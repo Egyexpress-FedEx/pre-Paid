@@ -22,11 +22,13 @@ export class CustomerState {
 
   readonly isVisitor = computed(() => this.authService.currentUser()?.role === 'visitor');
 
-  readonly customerPackages = computed<CustomerPackageView[]>(() => {
+  private readonly registeredCustomer = computed(() => {
     const accountNumber = this.authService.currentUser()?.accountNumber;
-    if (!accountNumber) return [];
+    return accountNumber ? this.adminData.findCustomerByAccountNumber(accountNumber) : null;
+  });
 
-    const customer = this.adminData.findCustomerByAccountNumber(accountNumber);
+  readonly customerPackages = computed<CustomerPackageView[]>(() => {
+    const customer = this.registeredCustomer();
     if (!customer) return [];
 
     return this.adminData.getCustomerPackages(customer.id).map((customerPackage, index) => {
@@ -38,7 +40,7 @@ export class CustomerState {
           ? Math.min(100, Math.round((customerPackage.usedShipments / customerPackage.shipmentLimit) * 100))
           : 0,
         remainingShipments: Math.max(0, customerPackage.shipmentLimit - customerPackage.usedShipments),
-        status: isClosed ? 'Closed' : !customerPackage.isActive ? 'Inactive' : 'Active',
+        status: isClosed ? 'Closed' : !customerPackage.isActive || customerPackage.archived ? 'Inactive' : 'Active',
       };
     });
   });
@@ -51,11 +53,6 @@ export class CustomerState {
       }
     }
     return labels;
-  });
-
-  private readonly registeredCustomer = computed(() => {
-    const accountNumber = this.authService.currentUser()?.accountNumber;
-    return accountNumber ? this.adminData.findCustomerByAccountNumber(accountNumber) : null;
   });
 
   private readonly packageSummary = computed(() => {

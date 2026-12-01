@@ -99,11 +99,11 @@
 <dialog #addPackageDialog class="register-dialog" aria-labelledby="add-package-title">
   <form (ngSubmit)="addPackage(addPackageDialog)" novalidate>
     <header class="register-dialog-heading">
-      <h2 id="add-package-title">Add shipment allowance</h2>
+      <h2 id="add-package-title">Add package</h2>
       <button type="button" class="btn-close" aria-label="Close" (click)="addPackageDialog.close()"></button>
     </header>
     <div class="register-dialog-body">
-      <p>The allowance is added to the oldest open package. If there is no open package, a new one is created.</p>
+      <p>This creates a separate package. Shipments use the oldest active package with available shipments first.</p>
       <label>
         <span>Account number</span>
         <select name="account" class="form-select" [ngModel]="selectedCustomerId()" (ngModelChange)="selectedCustomerId.set($event)" autofocus>
@@ -122,7 +122,7 @@
     </div>
     <footer class="register-dialog-actions">
       <button class="register-button" type="button" (click)="addPackageDialog.close()">Cancel</button>
-      <button class="register-button register-button--primary" type="submit">Add allowance</button>
+      <button class="register-button register-button--primary" type="submit">Add package</button>
     </footer>
   </form>
 </dialog>

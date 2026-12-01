@@ -2,22 +2,15 @@
   display: contents;
 }
 
-.package-bills-backdrop {
-  position: fixed;
-  z-index: 1100;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
+.package-bills-dialog::backdrop {
   background: rgba(22, 34, 48, 0.48);
-  backdrop-filter: blur(3px);
-  animation: package-bills-fade-in 140ms ease-out;
 }
 
 .package-bills-dialog {
-  width: min(100%, 470px);
+  width: min(calc(100% - 2rem), 470px);
   max-height: min(80dvh, 620px);
   overflow: auto;
+  padding: 0;
   border: 1px solid #e8edf2;
   border-radius: 15px;
   background: #fff;
@@ -53,11 +46,10 @@
   background: #fff1e9;
 }
 
-.package-bills-dialog__eyebrow {
-  color: #9ba6b2;
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+.package-bills-dialog__heading p {
+  margin: 0.25rem 0 0;
+  color: #56677a;
+  font-size: 0.8rem;
 }
 
 .package-bills-dialog__header h2 {
@@ -93,8 +85,25 @@
 
 .package-bills-dialog__count {
   margin: 0 0 0.75rem;
-  color: #8996a4;
-  font-size: 0.72rem;
+  color: #56677a;
+  font-size: 0.8rem;
+}
+
+.package-bills-dialog__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  color: #56677a;
+  font-size: 0.8rem;
+}
+
+.package-bills-list__empty {
+  padding: 1rem 0;
+  color: #56677a;
+  font-size: 0.85rem;
 }
 
 .package-bills-list {
@@ -136,8 +145,8 @@
 }
 
 .package-bills-list__details time {
-  color: #929eaa;
-  font-size: 0.66rem;
+  color: #56677a;
+  font-size: 0.75rem;
 }
 
 .package-bills-empty {
@@ -174,18 +183,12 @@
   line-height: 1.6;
 }
 
-@keyframes package-bills-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 @keyframes package-bills-rise-in {
   from { opacity: 0; transform: translateY(8px) scale(0.99); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .package-bills-backdrop,
   .package-bills-dialog {
     animation: none;
   }

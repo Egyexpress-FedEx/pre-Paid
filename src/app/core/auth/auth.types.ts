@@ -9,4 +9,7 @@ export interface AuthUser {
   usedShipments?: number;
   apiUserId?: string;
   apiUserPassword?: string;
+  apiAccountNumber?: string;
+  activeDataBase?: string;
+  shipmentType?: string;
 }

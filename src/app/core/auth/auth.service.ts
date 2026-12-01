@@ -23,7 +23,7 @@ export class AuthService {
   }
 
   loginCustomer(
-    customer: Pick<AuthUser, 'accountNumber' | 'displayName' | 'shipmentLimit' | 'usedShipments' | 'apiUserId' | 'apiUserPassword'>,
+    customer: Omit<AuthUser, 'role'>,
     rememberMe: boolean,
   ): void {
     if (customer.accountNumber && customer.apiUserId && customer.apiUserPassword) {

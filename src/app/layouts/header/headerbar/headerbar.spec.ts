@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { Headerbar } from './headerbar';
 
 describe('Headerbar', () => {
@@ -8,6 +9,7 @@ describe('Headerbar', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Headerbar],
+      providers: [provideRouter([])],
     }).compileComponents();
 
     fixture = TestBed.createComponent(Headerbar);

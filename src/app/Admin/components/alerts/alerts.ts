@@ -1,6 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccountUserStatusAlert, AccountUserStatusService } from '../../shared/services/account-user-status.service';
+import { AdminDataService } from '../../shared/services/admin-data.service';
+
+const checkedAtFormat = new Intl.DateTimeFormat('en-GB', {
+  day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
 
 @Component({
   selector: 'app-admin-alerts',
@@ -11,10 +16,13 @@ import { AccountUserStatusAlert, AccountUserStatusService } from '../../shared/s
 })
 export class Alerts {
   protected readonly accountStatus = inject(AccountUserStatusService);
+  private readonly adminData = inject(AdminDataService);
   protected readonly math = Math;
   protected readonly searchTerm = signal('');
   protected readonly currentPage = signal(1);
   protected readonly pageSize = 20;
+  protected readonly isWorking = computed(() => this.accountStatus.busyAccounts().length > 0);
+  protected readonly hasAccountsToCheck = computed(() => this.accountStatus.alertCount() > 0 || this.adminData.hasExhaustedAccounts());
 
   protected readonly filteredAlerts = computed(() => {
     const term = this.searchTerm().trim().toLowerCase();
@@ -30,7 +38,7 @@ export class Alerts {
   });
 
   constructor() {
-    this.accountStatus.verifyAllAlerts();
+    this.adminData.verifyAccountUserStatusAlerts();
     effect(() => {
       if (this.currentPage() > this.pageCount()) this.currentPage.set(this.pageCount());
     });
@@ -50,23 +58,16 @@ export class Alerts {
   }
 
   protected checkAll(): void {
-    this.accountStatus.verifyAllAlerts();
+    this.adminData.verifyAccountUserStatusAlerts();
   }
 
   protected retryAll(): void {
     this.accountStatus.retryAllAlerts();
   }
 
-  protected anyBusy(): boolean {
-    return this.accountStatus.busyAccounts().length > 0;
-  }
-
   protected formatTimestamp(value: string): string {
     const date = new Date(value);
-    if (!Number.isFinite(date.getTime())) return value;
-    return new Intl.DateTimeFormat('en-GB', {
-      day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-    }).format(date);
+    return Number.isFinite(date.getTime()) ? checkedAtFormat.format(date) : value;
   }
 
   protected goToPage(page: number): void {

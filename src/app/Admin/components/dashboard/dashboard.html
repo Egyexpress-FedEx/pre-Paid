@@ -81,8 +81,8 @@
 
 <dialog #addPackageDialog class="package-dialog" aria-labelledby="add-package-title">
   <form (ngSubmit)="addPackage(addPackageDialog)" novalidate>
-    <h2 id="add-package-title">Add shipment allowance</h2>
-    <p>The allowance is added to the oldest open package. If there is no open package, a new package is created.</p>
+    <h2 id="add-package-title">Add package</h2>
+    <p>This creates a separate package. Shipments use the oldest active package with available shipments first.</p>
     <label>Account number
       <select class="form-select" name="customer" [ngModel]="selectedCustomerId()" (ngModelChange)="selectedCustomerId.set($event)">
         <option [ngValue]="null" disabled>Select account number</option>
@@ -98,7 +98,7 @@
     @if (packageError()) { <p class="package-error" role="alert">{{ packageError() }}</p> }
     <footer>
       <button class="btn btn-outline-secondary" type="button" (click)="addPackageDialog.close()">Cancel</button>
-      <button class="action-primary" type="submit" [disabled]="!canAddPackage()">Add allowance</button>
+      <button class="action-primary" type="submit" [disabled]="!canAddPackage()">Add package</button>
     </footer>
   </form>
 </dialog>

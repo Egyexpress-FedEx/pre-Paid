@@ -40,8 +40,11 @@ export class AdminLayout implements OnInit {
     this.data.syncAllAccountUserStatuses();
     this.audit.checkNow();
 
-    merge(timer(60_000, 60_000), fromEvent(this.document, 'visibilitychange')).pipe(
-      filter(() => this.document.visibilityState === 'visible' && this.auth.hasRole('admin')),
+    const tabVisible = fromEvent(this.document, 'visibilitychange').pipe(
+      filter(() => this.document.visibilityState === 'visible'),
+    );
+    merge(timer(60_000, 60_000), tabVisible).pipe(
+      filter(() => this.auth.hasRole('admin')),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(() => this.audit.checkNow());
   }

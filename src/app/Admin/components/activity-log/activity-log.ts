@@ -17,11 +17,8 @@ interface ActivityRow {
   status: string;
   tone: ActivityTone;
   packageId?: number;
-  usageChange?: number;
   sourcePackageId?: number;
-  notificationId?: string;
   issue?: string;
-  action?: ShipmentAuditAction['action'];
   awbDate?: string;
   shipmentCreatedAt?: string;
   senderName?: string;
@@ -29,10 +26,22 @@ interface ActivityRow {
   pieces?: number;
   weight?: number;
   shipperReference?: string;
-  detectedAt?: string;
-  resolvedAt?: string;
+}
+
+interface ActivityRecord {
+  notification?: ShipmentAuditNotification;
+  actions: ShipmentAuditAction[];
+}
+
+interface ActivityStep {
+  id: string;
+  at: string;
+  title: string;
+  source: string;
+  summary?: string;
+  packageLabel?: string;
+  usageChange?: string;
   note?: string;
-  administratorNote?: string;
 }
 
 interface ActivityDetail {
@@ -56,15 +65,38 @@ export class ActivityLog {
   protected readonly audit = inject(ShipmentAuditService);
   private readonly adminData = inject(AdminDataService);
   protected readonly searchTerm = signal('');
-  protected readonly selectedRow = signal<ActivityRow | null>(null);
+  private readonly selectedId = signal<string | null>(null);
   private readonly detailsDialog = viewChild.required<ElementRef<HTMLDialogElement>>('detailsDialog');
 
+  private readonly notificationsById = computed(() =>
+    new Map(this.audit.notifications().map((notification) => [notification.id, notification])),
+  );
+
+  private readonly recordsById = computed(() => {
+    const records = new Map<string, ActivityRecord>();
+    for (const notification of this.audit.visibleNotifications()) {
+      records.set(notification.id, { notification, actions: [] });
+    }
+    for (const action of this.audit.actions()) {
+      const id = action.notificationId || action.id;
+      const record = records.get(id);
+      if (record) record.actions.push(action);
+      else records.set(id, { actions: [action] });
+    }
+    for (const record of records.values()) {
+      record.actions.sort((first, second) => second.actedAt.localeCompare(first.actedAt));
+    }
+    return records;
+  });
+
   protected readonly activityRows = computed<ActivityRow[]>(() => {
-    const notificationRows = this.audit.notifications().map((notification) => this.notificationRow(notification));
-    const actionRows = this.audit.actions().map((action) => this.actionRow(action));
-    return [...notificationRows, ...actionRows]
+    return Array.from(this.recordsById(), ([id, record]) => this.activityRow(id, record))
       .sort((first, second) => second.eventAt.localeCompare(first.eventAt));
   });
+
+  protected readonly selectedRow = computed(() =>
+    this.activityRows().find((entry) => entry.id === this.selectedId()) ?? null,
+  );
 
   protected readonly filteredRows = computed(() => {
     const term = this.searchTerm().trim().toLowerCase();
@@ -82,8 +114,46 @@ export class ActivityLog {
 
   protected readonly selectedSummary = computed(() => {
     const entry = this.selectedRow();
-    if (!entry) return '';
-    return entry.note || (entry.issue ? this.issueLabel(entry.issue) : entry.title);
+    if (!entry || !this.recordsById().get(entry.id)?.notification || !entry.issue) return '';
+    return this.issueLabel(entry.issue);
+  });
+
+  protected readonly selectedTimeline = computed<ActivityStep[]>(() => {
+    const id = this.selectedId();
+    const record = id === null ? undefined : this.recordsById().get(id);
+    if (!record) return [];
+    const { notification, actions } = record;
+    const steps: ActivityStep[] = actions.slice().reverse().map((action) => {
+      const details = this.actionDetails(action.action);
+      return {
+        id: action.id,
+        at: action.actedAt,
+        title: details.title,
+        source: details.source,
+        summary: this.actionSummary(action, this.notificationsById().get(action.notificationId)),
+        packageLabel: this.packageLabel(action.accountNumber, action.packageId),
+        usageChange: this.usageChangeLabel(action.usageChange),
+        note: details.source === 'Administrator update' ? action.note : undefined,
+      };
+    });
+
+    if (notification) {
+      steps.unshift({
+        id: 'opened',
+        at: notification.detectedAt,
+        title: actions.some((action) => action.actedAt < notification.detectedAt) ? 'Review reopened' : 'Review opened',
+        source: 'Account shipment check',
+      });
+      if (notification.status !== 'pending' && (!actions[0] || actions[0].actedAt < notification.detectedAt)) {
+        steps.push({
+          id: 'closed',
+          at: notification.resolvedAt ?? notification.detectedAt,
+          title: this.notificationStatus(notification.status),
+          source: notification.status === 'resolved' ? 'Account shipment check' : 'Administrator update',
+        });
+      }
+    }
+    return steps.sort((first, second) => first.at.localeCompare(second.at));
   });
 
   protected readonly selectedDetails = computed<ActivitySection[]>(() => {
@@ -100,20 +170,13 @@ export class ActivityLog {
         { label: 'Pieces', value: entry.pieces ? String(entry.pieces) : '' },
         { label: 'Weight (kg)', value: entry.weight ? String(entry.weight) : '' },
         { label: 'Shipper reference', value: entry.shipperReference ?? '' },
+        { label: 'Shipment created', value: entry.shipmentCreatedAt ? this.formatShipmentTimestamp(entry.shipmentCreatedAt) : '' },
+        { label: 'Shipment date', value: entry.awbDate ? this.formatBusinessDate(entry.awbDate) : '' },
       ] },
       { title: 'Package', details: [
         { label: 'Previous package', value: entry.packageId !== entry.sourcePackageId
           ? this.packageLabel(entry.accountNumber, entry.sourcePackageId) : '' },
         ...(packageRecord ? this.packageDetails(packageRecord) : []),
-      ] },
-      { title: 'Review', details: [
-        { label: 'Reviewed by', value: entry.source },
-        { label: 'Shipment created', value: entry.shipmentCreatedAt ? this.formatShipmentTimestamp(entry.shipmentCreatedAt) : '' },
-        { label: 'Shipment date', value: entry.awbDate ? this.formatBusinessDate(entry.awbDate) : '' },
-        { label: 'First noticed', value: entry.detectedAt && entry.detectedAt !== entry.eventAt ? this.formatTimestamp(entry.detectedAt) : '' },
-        { label: entry.action ? 'Action recorded' : 'Review opened', value: this.formatTimestamp(entry.eventAt) },
-        { label: 'Review closed', value: entry.resolvedAt && entry.resolvedAt !== entry.eventAt ? this.formatTimestamp(entry.resolvedAt) : '' },
-        { label: 'Administrator note', value: entry.administratorNote ?? '' },
       ] },
     ];
 
@@ -128,12 +191,12 @@ export class ActivityLog {
 
   protected openDetails(entry: ActivityRow, row: HTMLTableRowElement): void {
     row.querySelector('button')?.focus({ preventScroll: true });
-    this.selectedRow.set(entry);
+    this.selectedId.set(entry.id);
     this.detailsDialog().nativeElement.showModal();
   }
 
   protected closeDetails(): void {
-    this.selectedRow.set(null);
+    this.selectedId.set(null);
   }
 
   protected packageLabel(accountNumber: string, packageId?: number): string {
@@ -170,16 +233,30 @@ export class ActivityLog {
     }).format(date);
   }
 
+  private activityRow(id: string, { notification, actions }: ActivityRecord): ActivityRow {
+    const latest = actions[0];
+    if (latest && (!notification || (notification.status !== 'pending' && latest.actedAt >= notification.detectedAt))) {
+      const notificationTitle = notification ? this.notificationTitle(notification.issue) : undefined;
+      return this.actionRow(id, latest, notificationTitle);
+    }
+    if (notification) return this.notificationRow(notification);
+    throw new Error('Expected a shipment review or action.');
+  }
+
+  private notificationTitle(issue: ShipmentAuditNotification['issue']): string {
+    return issue === 'api-awb-not-in-package'
+      ? 'Shipment found outside the portal'
+      : 'Package shipment missing from account records';
+  }
+
   private notificationRow(notification: ShipmentAuditNotification): ActivityRow {
     const needsReview = notification.status === 'pending';
     return {
-      id: 'notification:' + notification.id,
+      id: notification.id,
       accountNumber: notification.accountNumber,
       awbNumber: notification.awbNumber,
-      eventAt: notification.detectedAt,
-      title: notification.issue === 'api-awb-not-in-package'
-        ? 'Shipment found outside the portal'
-        : 'Package shipment missing from account records',
+      eventAt: notification.resolvedAt ?? notification.detectedAt,
+      title: this.notificationTitle(notification.issue),
       source: 'Account shipment check',
       status: this.notificationStatus(notification.status),
       tone: needsReview ? 'warning' : notification.status === 'ignored' ? 'neutral' : 'success',
@@ -193,30 +270,24 @@ export class ActivityLog {
       pieces: notification.pieces,
       weight: notification.weight,
       shipperReference: notification.shipperReference,
-      detectedAt: notification.detectedAt,
-      resolvedAt: notification.resolvedAt,
     };
   }
 
-  private actionRow(action: ShipmentAuditAction): ActivityRow {
+  private actionRow(id: string, action: ShipmentAuditAction, notificationTitle?: string): ActivityRow {
     const details = this.actionDetails(action.action);
-    const relatedNotification = this.audit.notifications()
-      .find((notification) => notification.id === action.notificationId);
+    const relatedNotification = this.notificationsById().get(action.notificationId);
     return {
-      id: 'action:' + action.id,
+      id,
       accountNumber: action.accountNumber,
       awbNumber: action.awbNumber,
       eventAt: action.actedAt,
-      title: details.title,
+      title: notificationTitle ?? details.title,
       source: details.source,
       status: details.status,
       tone: details.tone,
-      packageId: action.packageId,
-      usageChange: action.usageChange,
+      packageId: action.packageId ?? relatedNotification?.packageId ?? relatedNotification?.sourcePackageId,
       sourcePackageId: action.sourcePackageId ?? relatedNotification?.sourcePackageId,
-      notificationId: action.notificationId,
       issue: action.issue ?? relatedNotification?.issue,
-      action: action.action,
       awbDate: action.awbDate ?? relatedNotification?.awbDate,
       shipmentCreatedAt: action.shipmentCreatedAt ?? relatedNotification?.shipmentCreatedAt,
       senderName: action.senderName ?? relatedNotification?.senderName,
@@ -224,12 +295,14 @@ export class ActivityLog {
       pieces: action.pieces ?? relatedNotification?.pieces,
       weight: action.weight ?? relatedNotification?.weight,
       shipperReference: action.shipperReference ?? relatedNotification?.shipperReference,
-      detectedAt: relatedNotification?.detectedAt,
-      resolvedAt: relatedNotification?.resolvedAt,
-      note: this.actionSummary(action, relatedNotification),
-      administratorNote: action.action === 'external-awb-auto-assigned'
-        || action.action === 'matched-from-manifest' ? undefined : action.note,
     };
+  }
+
+  private usageChangeLabel(change?: number): string {
+    if (change === undefined) return '';
+    if (change === 0) return 'No change in shipments used';
+    const amount = Math.abs(change);
+    return `${change > 0 ? '+' : '−'}${amount} ${amount === 1 ? 'shipment' : 'shipments'} used`;
   }
 
   private packageDetails(customerPackage: CustomerPackageRecord): ActivityDetail[] {
@@ -248,9 +321,9 @@ export class ActivityLog {
 
   private issueLabel(issue: string): string {
     return issue === 'api-awb-not-in-package'
-      ? 'This shipment appeared on the account but was missing from its package here'
+      ? 'This shipment appeared on the account but was missing from its package here.'
       : issue === 'package-awb-not-in-api'
-        ? 'This shipment was listed in a package but was missing from the account shipment list'
+        ? 'This shipment was listed in a package but was missing from the account shipment list.'
         : 'A shipment review was opened for this account.';
   }
 
@@ -279,11 +352,9 @@ export class ActivityLog {
       case 'matched-from-manifest':
         return 'The shipment number was added to a blank shipment entry already saved in this package. The creation time was used to confirm the match.';
       case 'added-to-package':
-        return 'The administrator added the shipment to ' + packageReference + '. '
-          + (action.usageChange === 0 ? 'Package usage stayed the same.' : 'Package usage increased by 1 shipment.');
+        return 'The administrator added the shipment to ' + packageReference + '.';
       case 'removed-from-package':
-        return 'The administrator removed the shipment from ' + packageReference + '. '
-          + (action.usageChange === 0 ? 'Package usage stayed the same.' : 'Package usage decreased by 1 shipment.');
+        return 'The administrator removed the shipment from ' + packageReference + '.';
       case 'ignored':
         return 'The administrator reviewed this item and chose to leave the package shipment count unchanged.';
     }
@@ -316,11 +387,11 @@ export class ActivityLog {
       case 'matched-from-manifest':
         return { title: 'Shipment number added to saved entry', source: 'Automatic account check', status: 'Matched to package', tone: 'success' };
       case 'added-to-package':
-        return { title: 'Shipment added to package', source: 'Administrator update', status: 'Completed', tone: 'success' };
+        return { title: 'Shipment added to package', source: 'Administrator update', status: 'Added to package', tone: 'success' };
       case 'removed-from-package':
-        return { title: 'Shipment removed from package', source: 'Administrator update', status: 'Updated', tone: 'warning' };
+        return { title: 'Shipment removed from package', source: 'Administrator update', status: 'Removed from package', tone: 'success' };
       case 'ignored':
-        return { title: 'Review closed without changes', source: 'Administrator update', status: 'No change', tone: 'neutral' };
+        return { title: 'Review closed without changes', source: 'Administrator update', status: 'Closed without changes', tone: 'neutral' };
     }
   }
 }

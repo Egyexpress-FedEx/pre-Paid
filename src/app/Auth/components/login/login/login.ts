@@ -89,7 +89,11 @@ export class Login {
           usedShipments: packageSummary.usedShipments,
           apiUserId: credentials?.UserID?.trim() || accountNumber.trim(),
           apiUserPassword: credentials?.UserPWD || password,
+          apiAccountNumber: credentials?.AccountNo?.trim(),
+          activeDataBase: credentials?.ActiveDataBase?.trim(),
+          shipmentType: credentials?.ShipmentType?.trim(),
         }, rememberMe);
+        this.adminData.verifyExhaustedAccountAtLogin(customer);
         this.isSubmitting.set(false);
         void this.router.navigateByUrl('/customer');
       },

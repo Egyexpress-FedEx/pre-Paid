@@ -1,5 +1,5 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { computed, effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { EMPTY, Observable, catchError, concatMap, finalize, of, timeout } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SearchQueryResponse } from '../models/search-query.model';
@@ -38,7 +38,16 @@ export class AccountUserStatusService {
   readonly busyAccounts = signal<string[]>([]);
 
   constructor() {
-    effect(() => this.writeAlerts(this.alerts()));
+    if (!isPlatformBrowser(this.platformId)) return;
+    const browser = this.document.defaultView;
+    if (!browser) return;
+    const refresh = (event: StorageEvent) => {
+      if (event.storageArea === browser.localStorage && event.key === ALERTS_STORAGE_KEY) {
+        this.alerts.set(this.readAlerts());
+      }
+    };
+    browser.addEventListener('storage', refresh);
+    inject(DestroyRef).onDestroy(() => browser.removeEventListener('storage', refresh));
   }
 
   syncAccount(accountNumber: string, isActive: boolean, force = false): void {
@@ -51,6 +60,7 @@ export class AccountUserStatusService {
 
     this.setBusy(accountKey, true);
     const verifyAfterUpdate = this.searchQuery.setAccountUsersActive(accountNumber, isActive).pipe(
+      timeout(20_000),
       catchError(() => of(null)),
       concatMap(() => this.selectAccountUsers(accountNumber)),
       finalize(() => this.finishRequest(accountKey, accountNumber, isActive)),
@@ -59,7 +69,7 @@ export class AccountUserStatusService {
     this.runVerification(verifyAfterUpdate, [{ accountNumber, isActive }]);
   }
 
-  syncAccounts(targets: AccountUserStatusTarget[]): void {
+  syncAccounts(targets: AccountUserStatusTarget[], { reportUnexpectedActivation = false } = {}): void {
     const accounts = this.uniqueTargets(targets);
     if (!isPlatformBrowser(this.platformId) || accounts.length === 0) return;
 
@@ -79,7 +89,8 @@ export class AccountUserStatusService {
           return of(null);
         }
         accountsNeedingUpdate = availableTargets.filter((target) =>
-          this.rowsForAccount(rows, target.accountNumber).length > 0
+          (!reportUnexpectedActivation || target.isActive)
+          && this.rowsForAccount(rows, target.accountNumber).length > 0
           && !this.rowsMatch(rows, target.accountNumber, target.isActive),
         );
 
@@ -134,12 +145,19 @@ export class AccountUserStatusService {
     this.verifyAccounts([{ accountNumber, isActive: requestedStatus }]);
   }
 
-  verifyAllAlerts(): void {
+  verifyCustomerShippingAccess(accountNumber: string): void {
+    const user = this.auth.currentUser();
+    if (user?.role !== 'customer' || this.accountKey(user.accountNumber ?? '') !== this.accountKey(accountNumber)) return;
+    this.verifyAccounts([{ accountNumber, isActive: false }]);
+  }
+
+  verifyAllAlerts(additionalAccounts: AccountUserStatusTarget[] = []): void {
     if (!this.auth.hasRole('admin')) return;
-    this.verifyAccounts(this.alerts().map((alert) => ({
+    const alertTargets = this.alerts().map((alert) => ({
       accountNumber: alert.accountNumber,
       isActive: alert.requestedStatus === 'active',
-    })));
+    }));
+    this.verifyAccounts([...alertTargets, ...additionalAccounts]);
   }
 
   retryAlert(accountNumber: string): void {
@@ -169,6 +187,7 @@ export class AccountUserStatusService {
 
     const availableTargets = accounts.filter((target) => !this.inFlight.has(this.accountKey(target.accountNumber)));
     if (availableTargets.length === 0) return;
+    for (const target of availableTargets) this.desiredStatus.set(this.accountKey(target.accountNumber), target.isActive);
     const keys = availableTargets.map((target) => this.accountKey(target.accountNumber));
     keys.forEach((key) => this.setBusy(key, true));
     keys.forEach((key) => this.inFlight.add(key));
@@ -215,7 +234,7 @@ export class AccountUserStatusService {
   }
 
   private selectAccountUsers(accountNumber: string): Observable<SearchQueryResponse | null> {
-    return this.searchQuery.getAccountUsersActive(accountNumber).pipe(catchError(() => of(null)));
+    return this.searchQuery.getAccountUsersActive(accountNumber).pipe(timeout(20_000), catchError(() => of(null)));
   }
 
   private selectAccountsUsers(accountNumbers: string[]): Observable<SearchQueryResponse | null> {
@@ -303,7 +322,7 @@ export class AccountUserStatusService {
   private markVerified(accountNumber: string, isActive: boolean): void {
     const key = this.accountKey(accountNumber);
     this.confirmedStatus.set(key, isActive);
-    this.alerts.update((alerts) => alerts.filter((alert) => this.accountKey(alert.accountNumber) !== key));
+    this.storeAlerts(this.latestAlerts().filter((alert) => this.accountKey(alert.accountNumber) !== key));
   }
 
   private saveAlert(
@@ -323,8 +342,8 @@ export class AccountUserStatusService {
       lastCheckedAt: new Date().toISOString(),
     };
     this.confirmedStatus.delete(key);
-    this.alerts.update((alerts) => [
-      ...alerts.filter((entry) => this.accountKey(entry.accountNumber) !== key),
+    this.storeAlerts([
+      ...this.latestAlerts().filter((entry) => this.accountKey(entry.accountNumber) !== key),
       alert,
     ].sort((first, second) => second.lastCheckedAt.localeCompare(first.lastCheckedAt)));
   }
@@ -374,7 +393,12 @@ export class AccountUserStatusService {
     }
   }
 
-  private writeAlerts(alerts: AccountUserStatusAlert[]): void {
+  private latestAlerts(): AccountUserStatusAlert[] {
+    return this.localStorage() ? this.readAlerts() : this.alerts();
+  }
+
+  private storeAlerts(alerts: AccountUserStatusAlert[]): void {
+    this.alerts.set(alerts);
     this.localStorage()?.setItem(ALERTS_STORAGE_KEY, JSON.stringify(alerts));
   }
 }
