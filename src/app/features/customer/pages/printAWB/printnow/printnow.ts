@@ -10,6 +10,8 @@ import { decodeReportPdf } from '../../../../../shared/utils/report-pdf';
 import { PrintAwbRequest, PrintAwbResponse } from '../../../interface/printAwb';
 import { CustomerPrintAwbService } from '../../../service/customer-print-awb.service';
 
+const PDF_CONTENT_CHECK_LIMIT = 8 * 1024 * 1024;
+
 interface PrintSubmission {
   userId: string;
   userPwd: string;
@@ -189,10 +191,12 @@ export class Printnow {
   }
 
   private async hasVisiblePdfContent(pdfBytes: Uint8Array): Promise<boolean | null> {
+    if (pdfBytes.byteLength > PDF_CONTENT_CHECK_LIMIT) return null;
     const pdfText = new TextDecoder('latin1').decode(pdfBytes);
     const streamMarker = /stream(?:\r\n|\n|\r)/g;
     let inspectedStreams = 0;
     let hasUninspectedStreams = false;
+    let remainingBytes = PDF_CONTENT_CHECK_LIMIT;
     let marker: RegExpExecArray | null;
 
     while ((marker = streamMarker.exec(pdfText)) !== null) {
@@ -211,7 +215,9 @@ export class Printnow {
 
       if (/\/FlateDecode\b/.test(dictionary)) {
         try {
-          contentBytes = await this.inflatePdfStream(streamBytes);
+          const inflated = await this.inflatePdfStream(streamBytes, remainingBytes);
+          if (!inflated) return null;
+          contentBytes = inflated;
         } catch {
           hasUninspectedStreams = true;
           streamMarker.lastIndex = streamEnd + 'endstream'.length;
@@ -223,6 +229,8 @@ export class Printnow {
         continue;
       }
 
+      remainingBytes -= contentBytes.byteLength;
+      if (remainingBytes < 0) return null;
       inspectedStreams += 1;
       const content = new TextDecoder('latin1').decode(contentBytes);
       if (this.hasVisibleContentOperators(content)) return true;
@@ -233,12 +241,34 @@ export class Printnow {
     return false;
   }
 
-  private async inflatePdfStream(bytes: Uint8Array): Promise<Uint8Array> {
+  private async inflatePdfStream(bytes: Uint8Array, limit: number): Promise<Uint8Array | null> {
     const buffer = new ArrayBuffer(bytes.byteLength);
     new Uint8Array(buffer).set(bytes);
     const compressed = new Blob([buffer]).stream();
-    const decompressed = compressed.pipeThrough(new DecompressionStream('deflate'));
-    return new Uint8Array(await new Response(decompressed).arrayBuffer());
+    const reader = compressed.pipeThrough(new DecompressionStream('deflate')).getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > limit) {
+          await reader.cancel();
+          return null;
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const content = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      content.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return content;
   }
 
   private hasVisibleContentOperators(content: string): boolean {

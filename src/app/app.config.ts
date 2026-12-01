@@ -1,14 +1,23 @@
+import { DOCUMENT } from '@angular/common';
 import { provideHttpClient, withFetch } from '@angular/common/http';
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideClientHydration } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
+import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { provideClientHydration, withNoHttpTransferCache } from '@angular/platform-browser';
+import { provideRouter, withViewTransitions } from '@angular/router';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes),
+    provideRouter(routes, withViewTransitions({
+      skipInitialTransition: true,
+      onViewTransitionCreated: ({ transition }) => {
+        const browser = inject(DOCUMENT).defaultView;
+        if (browser?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+          transition.skipTransition();
+        }
+      },
+    })),
     provideHttpClient(withFetch()),
-    provideClientHydration(),
+    provideClientHydration(withNoHttpTransferCache()),
   ],
 };

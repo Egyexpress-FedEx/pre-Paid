@@ -1,9 +1,9 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { AuthUser } from './auth.types';
-import { CustomerApiCredentialsStore } from './customer-api-credentials.store';
 
 const SESSION_KEY = 'ten-shipments-auth-user';
+const LEGACY_CREDENTIALS_KEY = 'customer-api-credentials-by-account';
 const ADMIN_EMAIL = 'developer.sami@egyxpress.eg';
 const ADMIN_PASSWORD = 'dev12345';
 
@@ -11,8 +11,11 @@ const ADMIN_PASSWORD = 'dev12345';
 export class AuthService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly document = inject(DOCUMENT);
-  private readonly customerCredentials = inject(CustomerApiCredentialsStore);
   readonly currentUser = signal<AuthUser | null>(this.readSession());
+
+  constructor() {
+    this.clearLegacyCredentials();
+  }
 
   loginAdmin(email: string, password: string, rememberMe: boolean): boolean {
     const normalizedEmail = email.trim().toLowerCase();
@@ -26,12 +29,6 @@ export class AuthService {
     customer: Omit<AuthUser, 'role'>,
     rememberMe: boolean,
   ): void {
-    if (customer.accountNumber && customer.apiUserId && customer.apiUserPassword) {
-      this.customerCredentials.save(customer.accountNumber, {
-        userId: customer.apiUserId,
-        userPwd: customer.apiUserPassword,
-      });
-    }
     this.saveSession({ ...customer, role: 'customer' }, rememberMe);
   }
 
@@ -47,8 +44,8 @@ export class AuthService {
   logout(): void {
     this.currentUser.set(null);
     if (isPlatformBrowser(this.platformId)) {
-      this.document.defaultView?.localStorage.removeItem(SESSION_KEY);
-      this.document.defaultView?.sessionStorage.removeItem(SESSION_KEY);
+      this.removeStoredSession();
+      this.clearLegacyCredentials();
     }
   }
 
@@ -59,29 +56,48 @@ export class AuthService {
   private readSession(): AuthUser | null {
     if (!isPlatformBrowser(this.platformId)) return null;
 
-    const browserWindow = this.document.defaultView;
-    const rawUser = browserWindow?.localStorage.getItem(SESSION_KEY)
-      ?? browserWindow?.sessionStorage.getItem(SESSION_KEY);
-    if (!rawUser) return null;
-
-    try {
-      const user = JSON.parse(rawUser) as AuthUser;
-      return user && (user.role === 'admin' || user.role === 'customer' || user.role === 'visitor')
-        ? user
-        : null;
-    } catch {
-      return null;
+    for (const storage of ['localStorage', 'sessionStorage'] as const) {
+      try {
+        const rawUser = this.document.defaultView?.[storage].getItem(SESSION_KEY);
+        if (!rawUser) continue;
+        const user = JSON.parse(rawUser) as AuthUser | null;
+        if (user?.role === 'admin' || user?.role === 'customer' || user?.role === 'visitor') return user;
+      } catch {
+        // Storage can be blocked by browser settings. A new sign-in still works in memory.
+      }
     }
+    return null;
   }
 
   private saveSession(user: AuthUser, rememberMe: boolean): void {
     if (isPlatformBrowser(this.platformId)) {
-      const browserWindow = this.document.defaultView;
-      browserWindow?.localStorage.removeItem(SESSION_KEY);
-      browserWindow?.sessionStorage.removeItem(SESSION_KEY);
-      const storage = rememberMe ? browserWindow?.localStorage : browserWindow?.sessionStorage;
-      storage?.setItem(SESSION_KEY, JSON.stringify(user));
+      this.removeStoredSession();
+      try {
+        const storage = rememberMe ? 'localStorage' : 'sessionStorage';
+        this.document.defaultView?.[storage].setItem(SESSION_KEY, JSON.stringify(user));
+      } catch {
+        // Keep the current tab usable when persistence is unavailable.
+      }
     }
     this.currentUser.set(user);
+  }
+
+  private removeStoredSession(): void {
+    for (const storage of ['localStorage', 'sessionStorage'] as const) {
+      try {
+        this.document.defaultView?.[storage].removeItem(SESSION_KEY);
+      } catch {
+        // The in-memory session is cleared independently.
+      }
+    }
+  }
+
+  private clearLegacyCredentials(): void {
+    if (!isPlatformBrowser(this.platformId)) return;
+    try {
+      this.document.defaultView?.localStorage.removeItem(LEGACY_CREDENTIALS_KEY);
+    } catch {
+      // Browser privacy settings can disable persistent storage.
+    }
   }
 }

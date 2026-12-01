@@ -1,9 +1,5 @@
 # TenShipmentsProject
 
-Admin Auth :  
-user : developer.sami@egyxpress.eg
-pass : dev12345
-
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.1.2.
 
 ## Development server
@@ -39,6 +35,8 @@ ng build
 ```
 
 This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+
+For a deployed Node SSR server, set `NG_ALLOWED_HOSTS` to the comma-separated public hostnames that serve the portal.
 
 ## Running unit tests
 

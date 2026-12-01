@@ -2,7 +2,6 @@ import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { effect, Injectable, computed, inject, PLATFORM_ID, signal } from '@angular/core';
 import { Customer } from '../models/customer.model';
 import { CustomerPackageRecord, CustomerPackageSummary, ShipmentBillRecord } from '../models/package.model';
-import { CustomerApiCredentialsStore } from '../../../core/auth/customer-api-credentials.store';
 import { AccountUserStatusService } from './account-user-status.service';
 import { AuthService } from '../../../core/auth/auth.service';
 
@@ -10,7 +9,6 @@ import { AuthService } from '../../../core/auth/auth.service';
 export class AdminDataService {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly document = inject(DOCUMENT);
-  private readonly apiCredentials = inject(CustomerApiCredentialsStore);
   private readonly accountUserStatus = inject(AccountUserStatusService);
   private readonly auth = inject(AuthService);
 
@@ -305,8 +303,6 @@ export class AdminDataService {
 
   deleteCustomer(customerId: number): void {
     if (!this.auth.hasRole('admin')) return;
-    const deletedCustomer = this.customers().find((customer) => customer.id === customerId);
-    if (deletedCustomer) this.apiCredentials.remove(deletedCustomer.accountNumber);
     const deletedPackageIds = new Set(this.packages().filter((customerPackage) => customerPackage.customerId === customerId).map((customerPackage) => customerPackage.id));
     this.customers.update((customers) => customers.filter((customer) => customer.id !== customerId));
     this.packages.update((packages) => packages.filter((customerPackage) => customerPackage.customerId !== customerId));

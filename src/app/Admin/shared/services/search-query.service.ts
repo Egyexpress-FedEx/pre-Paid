@@ -4,6 +4,8 @@ import { Observable, map, throwError } from 'rxjs';
 import { customerUrlWorks } from '../../../bases/baseurl-customer';
 import { SearchQueryAwb, SearchQueryRequest, SearchQueryResponse, SearchQuerySqlRequest } from '../models/search-query.model';
 
+const sqlTimestampFormat = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/;
+
 @Injectable({ providedIn: 'root' })
 export class SearchQueryService {
   private readonly http = inject(HttpClient);
@@ -89,6 +91,9 @@ export class SearchQueryService {
     dateFrom: string,
     dateToExclusive: string,
   ): Observable<SearchQueryResponse> {
+    if (!sqlTimestampFormat.test(dateFrom) || !sqlTimestampFormat.test(dateToExclusive) || dateFrom >= dateToExclusive) {
+      return throwError(() => new Error('Enter a valid shipment date range.'));
+    }
     const safeAccountNumber = accountNumber.replace(/'/g, "''");
     const request: SearchQueryRequest = {
       DataBase: null,
@@ -109,10 +114,13 @@ export class SearchQueryService {
     windows: Array<{ accountNumber: string; dateFrom: string }>,
     dateToExclusive: string,
   ): Observable<SearchQueryResponse> {
+    if (!windows.length || !sqlTimestampFormat.test(dateToExclusive)
+      || windows.some(({ dateFrom }) => !sqlTimestampFormat.test(dateFrom) || dateFrom >= dateToExclusive)) {
+      return throwError(() => new Error('Enter a valid shipment date range.'));
+    }
     const accountFilter = windows.map(({ accountNumber, dateFrom }) => {
       const safeAccountNumber = accountNumber.trim().replace(/'/g, "''");
-      const safeDateFrom = dateFrom.replace(/'/g, "''");
-      return `(AccountNo = '${safeAccountNumber}' AND CrDt >= '${safeDateFrom}')`;
+      return `(AccountNo = '${safeAccountNumber}' AND CrDt >= '${dateFrom}')`;
     }).join(' OR ');
 
     const request: SearchQueryRequest = {

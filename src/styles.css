@@ -39,3 +39,42 @@ select,
 textarea {
   font: inherit;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .customer-layout__content,
+  .workspace-content,
+  app-root > app-login {
+    view-transition-name: portal-page;
+  }
+
+  ::view-transition-group(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+
+  ::view-transition-old(root) {
+    visibility: hidden;
+  }
+
+  ::view-transition-old(portal-page) {
+    animation: portal-page-out 100ms ease-out both;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-new(portal-page) {
+    animation: portal-page-in 180ms ease-out both;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-group(portal-page) {
+    animation-duration: 180ms;
+  }
+}
+
+@keyframes portal-page-out {
+  to { opacity: 0; }
+}
+
+@keyframes portal-page-in {
+  from { opacity: 0; transform: translateY(6px); }
+}

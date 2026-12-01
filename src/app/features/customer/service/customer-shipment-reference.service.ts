@@ -4,10 +4,12 @@ import { Observable } from 'rxjs';
 import { customerUrlWorks } from '../../../bases/baseurl-customer';
 import { CityRequest, CityResponse } from '../interface/city';
 import { ShiperAccountDetailsRequest, ShiperAccountDetailsResponse } from '../interface/shiperAccountDetials';
+import { CustomerReferenceCache } from './customer-reference-cache';
 
 @Injectable({ providedIn: 'root' })
 export class CustomerShipmentReferenceService {
   private readonly http = inject(HttpClient);
+  private readonly cache = inject(CustomerReferenceCache);
 
   getAccountDetails(userId: string, userPwd: string, accountNo: string): Observable<ShiperAccountDetailsResponse> {
     const request: ShiperAccountDetailsRequest = {
@@ -16,9 +18,10 @@ export class CustomerShipmentReferenceService {
       AccountNo: accountNo,
     };
 
-    return this.http.post<ShiperAccountDetailsResponse>(
-      customerUrlWorks.custUrl + 'GetAccountDetails',
-      request,
+    return this.cache.read(
+      userId, userPwd, `account:${accountNo}`,
+      () => this.http.post<ShiperAccountDetailsResponse>(customerUrlWorks.custUrl + 'GetAccountDetails', request),
+      (response) => !!response.CustomerDetails,
     );
   }
 
@@ -29,9 +32,9 @@ export class CustomerShipmentReferenceService {
       Filter: "CodeType='CITY' and AreaCode='EG' ",
     };
 
-    return this.http.post<CityResponse>(
-      customerUrlWorks.custUrl + 'GetCityListFilterWise',
-      request,
+    return this.cache.read(
+      userId, userPwd, 'egypt-cities',
+      () => this.http.post<CityResponse>(customerUrlWorks.custUrl + 'GetCityListFilterWise', request),
     );
   }
 }

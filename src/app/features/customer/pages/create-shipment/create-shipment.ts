@@ -18,6 +18,7 @@ import { CustomerShipmentReferenceService } from '../../service/customer-shipmen
 import { CustomerState } from '../../../../shared/state/customer.state';
 import { PrintAwbRequest, PrintAwbResponse } from '../../interface/printAwb';
 import { CustomerPrintAwbService } from '../../service/customer-print-awb.service';
+import { decodeReportPdf } from '../../../../shared/utils/report-pdf';
 
 interface ShipmentSubmission {
   request: createRequest;
@@ -153,7 +154,8 @@ export class CreateShipmentPage implements OnInit {
 
     this.productsLoading.set(true);
     this.productError.set('');
-    this.masterListService.getProductTypes(credentials.apiUserId, credentials.apiUserPassword).subscribe({
+    this.masterListService.getProductTypes(credentials.apiUserId, credentials.apiUserPassword)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (response) => {
         this.productsLoading.set(false);
         this.productTypes.set(this.responseSucceeded(response) ? response.Response ?? [] : []);
@@ -177,7 +179,8 @@ export class CreateShipmentPage implements OnInit {
 
     this.servicesLoading.set(true);
     this.serviceError.set('');
-    this.masterListService.getServiceTypes(credentials.apiUserId, credentials.apiUserPassword).subscribe({
+    this.masterListService.getServiceTypes(credentials.apiUserId, credentials.apiUserPassword)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (response) => {
         this.servicesLoading.set(false);
         this.serviceTypes.set(this.responseSucceeded(response) ? response.Response ?? [] : []);
@@ -202,7 +205,8 @@ export class CreateShipmentPage implements OnInit {
 
     this.accountDetailsLoading.set(true);
     this.accountDetailsError.set('');
-    this.referenceService.getAccountDetails(credentials.apiUserId, credentials.apiUserPassword, accountNumber).subscribe({
+    this.referenceService.getAccountDetails(credentials.apiUserId, credentials.apiUserPassword, accountNumber)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (response) => {
         this.accountDetailsLoading.set(false);
         if (!this.responseSucceeded(response) || !response.CustomerDetails) {
@@ -229,7 +233,8 @@ export class CreateShipmentPage implements OnInit {
 
     this.citiesLoading.set(true);
     this.citiesError.set('');
-    this.referenceService.getCities(credentials.apiUserId, credentials.apiUserPassword).subscribe({
+    this.referenceService.getCities(credentials.apiUserId, credentials.apiUserPassword)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (response) => {
         this.citiesLoading.set(false);
         this.cities.set(this.responseSucceeded(response) ? response.Response ?? [] : []);
@@ -512,11 +517,7 @@ export class CreateShipmentPage implements OnInit {
   }
 
   private setReportDocument(reportDoc: string): void {
-    const encodedPdf = reportDoc
-      .replace(/^data:application\/pdf;base64,/i, '')
-      .replace(/\s/g, '');
-    const binaryPdf = atob(encodedPdf);
-    const pdfBytes = Uint8Array.from(binaryPdf, (character) => character.charCodeAt(0));
+    const pdfBytes = decodeReportPdf(reportDoc);
     const objectUrl = URL.createObjectURL(new Blob([pdfBytes], { type: 'application/pdf' }));
 
     if (this.reportObjectUrl) URL.revokeObjectURL(this.reportObjectUrl);

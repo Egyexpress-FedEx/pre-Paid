@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable } from '@angular/core';
-import { map, Observable, shareReplay, timeout } from 'rxjs';
+import { map, Observable, timeout } from 'rxjs';
 import { customerUrlWorks } from '../../../bases/baseurl-customer';
 import { AuthService } from '../../../core/auth/auth.service';
 import { AuthUser } from '../../../core/auth/auth.types';
@@ -27,9 +27,6 @@ export class CustomerPickupService {
   private readonly http = inject(HttpClient);
   private readonly reference = inject(CustomerShipmentReferenceService);
   private readonly master = inject(CustomerMasterListService);
-  private readonly accounts = new WeakMap<PickupSession, Observable<CustomerDetails>>();
-  private readonly cities = new WeakMap<PickupSession, Observable<PickupOption[]>>();
-  private readonly services = new WeakMap<PickupSession, Observable<PickupOption[]>>();
 
   readonly session = computed<PickupSession | null>(() => {
     const user = this.auth.currentUser();
@@ -41,38 +38,26 @@ export class CustomerPickupService {
   });
 
   accountDetails(session: PickupSession): Observable<CustomerDetails> {
-    return this.cached(this.accounts, session, () =>
-      this.reference
-        .getAccountDetails(
-          session.apiUserId,
-          session.apiUserPassword,
-          session.apiAccountNumber || session.accountNumber,
-        )
-        .pipe(
-          map((response) => {
-            if (String(response.Code) !== '101' || !response.CustomerDetails) {
-              throw new Error(response.Description || 'Unable to load your account.');
-            }
-            return response.CustomerDetails;
-          }),
-        ),
-    );
+    return this.reference.getAccountDetails(
+      session.apiUserId,
+      session.apiUserPassword,
+      session.apiAccountNumber || session.accountNumber,
+    ).pipe(map((response) => {
+      if (String(response.Code) !== '101' || !response.CustomerDetails) {
+        throw new Error(response.Description || 'Unable to load your account.');
+      }
+      return response.CustomerDetails;
+    }));
   }
 
   cityOptions(session: PickupSession): Observable<PickupOption[]> {
-    return this.cached(this.cities, session, () =>
-      this.reference
-        .getCities(session.apiUserId, session.apiUserPassword)
-        .pipe(map((response) => this.options(response, 'cities'))),
-    );
+    return this.reference.getCities(session.apiUserId, session.apiUserPassword)
+      .pipe(map((response) => this.options(response, 'cities')));
   }
 
   serviceOptions(session: PickupSession): Observable<PickupOption[]> {
-    return this.cached(this.services, session, () =>
-      this.master
-        .getPickupServiceTypes(session.apiUserId, session.apiUserPassword)
-        .pipe(map((response) => this.options(response, 'services'))),
-    );
+    return this.master.getPickupServiceTypes(session.apiUserId, session.apiUserPassword)
+      .pipe(map((response) => this.options(response, 'services')));
   }
 
   list(request: PickupListRequest): Observable<PickupListResponse> {
@@ -85,18 +70,6 @@ export class CustomerPickupService {
     return this.http
       .post<PickupBookingResponse>(customerUrlWorks.custUrl + 'CreateBooking', request)
       .pipe(timeout(30_000));
-  }
-
-  private cached<T>(
-    cache: WeakMap<PickupSession, Observable<T>>,
-    session: PickupSession,
-    load: () => Observable<T>,
-  ): Observable<T> {
-    const existing = cache.get(session);
-    if (existing) return existing;
-    const request = load().pipe(timeout(20_000), shareReplay({ bufferSize: 1, refCount: false }));
-    cache.set(session, request);
-    return request;
   }
 
   private options(

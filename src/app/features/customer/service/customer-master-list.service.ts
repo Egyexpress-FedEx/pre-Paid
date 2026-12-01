@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { customerUrlWorks } from '../../../bases/baseurl-customer';
+import { CustomerReferenceCache } from './customer-reference-cache';
 import {
   ProductTypeRequest,
   ProductTypeResponse,
@@ -12,6 +13,7 @@ import {
 @Injectable({ providedIn: 'root' })
 export class CustomerMasterListService {
   private readonly http = inject(HttpClient);
+  private readonly cache = inject(CustomerReferenceCache);
 
   getProductTypes(userId: string, userPwd: string): Observable<ProductTypeResponse> {
     const request: ProductTypeRequest = {
@@ -20,7 +22,9 @@ export class CustomerMasterListService {
       MasterType: 'PROD',
     };
 
-    return this.http.post<ProductTypeResponse>(customerUrlWorks.custUrl + 'MasterList', request);
+    return this.cache.read(userId, userPwd, 'products', () =>
+      this.http.post<ProductTypeResponse>(customerUrlWorks.custUrl + 'MasterList', request),
+    );
   }
 
   getServiceTypes(userId: string, userPwd: string): Observable<ServiceTypeResponse> {
@@ -39,6 +43,8 @@ export class CustomerMasterListService {
       MasterType: 'SERV',
     };
 
-    return this.http.post<ServiceTypeResponse>(customerUrlWorks.custUrl + 'MasterListFilter', request);
+    return this.cache.read(userId, userPwd, `services:${filter}`, () =>
+      this.http.post<ServiceTypeResponse>(customerUrlWorks.custUrl + 'MasterListFilter', request),
+    );
   }
 }
