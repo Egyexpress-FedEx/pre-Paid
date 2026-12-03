@@ -1,6 +1,6 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -46,6 +46,7 @@ export class CreateShipmentPage implements OnInit {
   private readonly formBuilder = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly document = inject(DOCUMENT);
+  private readonly page = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly customerState = inject(CustomerState);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
@@ -60,6 +61,7 @@ export class CreateShipmentPage implements OnInit {
   private reportObjectUrl: string | null = null;
 
   protected readonly activeStep = signal(1);
+  protected readonly maximumPieces = 500;
   protected readonly accountNumber = this.authService.currentUser()?.accountNumber ?? '';
   protected readonly productTypes = signal<MasterListItem[]>([]);
   protected readonly serviceTypes = signal<MasterListItem[]>([]);
@@ -117,7 +119,12 @@ export class CreateShipmentPage implements OnInit {
     shipperReference: [''],
     productType: ['', Validators.required],
     serviceLevel: ['', Validators.required],
-    totalPiecesCount: [1, [Validators.required, Validators.min(1), Validators.pattern(/^[1-9]\d*$/)]],
+    totalPiecesCount: [1, [
+      Validators.required,
+      Validators.min(1),
+      Validators.max(this.maximumPieces),
+      Validators.pattern(/^[1-9]\d*$/),
+    ]],
     cashToCollect: ['0', Validators.min(0)],
     printFormat: ['', Validators.required],
     goodsDescription: [''],
@@ -290,7 +297,7 @@ export class CreateShipmentPage implements OnInit {
 
   protected previousStep(): void {
     this.activeStep.update((step) => Math.max(1, step - 1));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    this.scrollToStep();
   }
 
   protected goToStep(step: number): void {
@@ -299,13 +306,13 @@ export class CreateShipmentPage implements OnInit {
       for (let currentStep = this.activeStep(); currentStep < step; currentStep += 1) {
         if (!this.validateStep(currentStep)) {
           this.activeStep.set(currentStep);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          this.scrollToStep();
           return;
         }
       }
     }
     this.activeStep.set(step);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    this.scrollToStep();
   }
 
   protected createShipment(): void {
@@ -319,7 +326,7 @@ export class CreateShipmentPage implements OnInit {
     for (let step = 1; step <= 3; step += 1) {
       if (!this.validateStep(step)) {
         this.activeStep.set(step);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        this.scrollToStep();
         return;
       }
     }
@@ -352,6 +359,12 @@ export class CreateShipmentPage implements OnInit {
     this.successAwb.set('');
     this.printError.set('');
     this.reportDocument.set(null);
+    this.scrollToStep();
+  }
+
+  private scrollToStep(): void {
+    const reduceMotion = this.document.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this.page.nativeElement.scrollIntoView?.({ block: 'start', behavior: reduceMotion ? 'instant' : 'smooth' });
   }
 
   private downloadReportDocument(): void {
@@ -368,10 +381,17 @@ export class CreateShipmentPage implements OnInit {
 
   protected syncPackageRows(): void {
     const count = Number(this.detailsForm.controls.totalPiecesCount.value);
-    if (!Number.isInteger(count) || count < 1) return;
+    if (!Number.isInteger(count) || count < 1 || count > this.maximumPieces) return;
 
-    while (this.packageRows.length < count) this.packageRows.push(this.createPackageRow());
-    while (this.packageRows.length > count) this.packageRows.removeAt(this.packageRows.length - 1);
+    const difference = count - this.packageRows.length;
+    if (difference > 0) {
+      this.packageRows.push(Array.from({ length: difference }, () => this.createPackageRow()));
+    } else if (difference < 0) {
+      while (this.packageRows.length > count) {
+        this.packageRows.removeAt(this.packageRows.length - 1, { emitEvent: false });
+      }
+      this.packageRows.updateValueAndValidity();
+    }
   }
 
   protected ensureMinimumPieces(): void {

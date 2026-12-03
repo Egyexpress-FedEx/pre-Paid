@@ -19,16 +19,8 @@
   gap: 1rem;
 }
 
-.page-kicker,
-.form-panel__eyebrow {
-  color: #97a3b0;
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-
 .page-heading h1 {
-  margin: 0.35rem 0 0;
+  margin: 0;
   color: #26384d;
   font-size: clamp(1.45rem, 3vw, 1.9rem);
   font-weight: 700;
@@ -358,15 +350,7 @@
   border-top: 1px solid #edf0f3;
 }
 
-.form-panel__footer > span:first-child {
-  color: #929eaa;
-  font-size: 0.65rem;
-}
-
-.form-panel__footer > span:first-child i {
-  margin-inline-end: 0.25rem;
-  color: #7f9d89;
-}
+.form-panel__footer--end { justify-content: flex-end; }
 
 .primary-button,
 .secondary-button {
@@ -695,10 +679,6 @@
   .form-panel__footer {
     align-items: stretch;
     flex-wrap: wrap;
-  }
-
-  .form-panel__footer > span:first-child {
-    flex-basis: 100%;
   }
 
   .form-panel__footer .primary-button,

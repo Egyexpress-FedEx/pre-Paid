@@ -5,14 +5,13 @@
       (click)="menuOpen.set(!menuOpen())">
       <i class="fa-solid fa-bars" aria-hidden="true"></i>
     </button>
-    <a class="workspace-brand" routerLink="/adminDashboard">
-      <i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i>
-      <span>Egypt <strong>Express</strong></span>
+    <a class="workspace-brand" routerLink="/adminDashboard" (click)="menuOpen.set(false)">
+      <img src="/images/egy-org-photo-transparent-540.png" alt="Egypt Express overview" width="180" height="60" />
     </a>
     <div class="workspace-actions">
       <app-shipment-audit-notifications />
-      <button type="button" class="sign-out" (click)="logout()">
-        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Sign out
+      <button type="button" class="sign-out" aria-label="Sign out" (click)="logout()">
+        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> <span>Sign out</span>
       </button>
     </div>
   </header>

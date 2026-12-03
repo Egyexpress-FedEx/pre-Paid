@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../../../core/auth/auth.service';
 import { AccountUserStatusService } from './account-user-status.service';
@@ -7,18 +8,23 @@ import { AdminDataService } from './admin-data.service';
 import { ShipmentAuditService } from './shipment-audit.service';
 
 describe('Shipment audit package windows', () => {
+  const session = signal({ role: 'admin' });
   let data: AdminDataService;
   let audit: ShipmentAuditService;
   let http: HttpTestingController;
 
   beforeEach(() => {
+    session.set({ role: 'admin' });
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(null);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {});
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { hasRole: (role: string) => role === 'admin' } },
+        { provide: AuthService, useValue: {
+          currentUser: session,
+          hasRole: (role: string) => session().role === role,
+        } },
         { provide: AccountUserStatusService, useValue: { syncAccount: vi.fn() } },
       ],
     });
@@ -75,5 +81,22 @@ describe('Shipment audit package windows', () => {
     expect(data.getPackageBills(1).map((bill) => bill.awbNumber)).toEqual(['SAVED']);
     expect(data.getPackageBills(2).map((bill) => bill.awbNumber)).toEqual(['ON-START', 'LATER']);
     expect(data.getPackageBills(3)).toEqual([]);
+  });
+
+  it('ignores a reconciliation result after the admin session has changed', () => {
+    audit.checkNow();
+    const request = http.expectOne((entry) => entry.url.endsWith('/SearchQuery'));
+    session.set({ role: 'admin' });
+    request.flush({
+      Code: '1',
+      Description: 'SUCCESS',
+      JasonString: JSON.stringify([
+        { BookingRefNo: 'LATE-RESULT', CustCode: 'ACCOUNT1', CrDt: '2024-01-21 11:00:00.000' },
+      ]),
+    });
+
+    expect(audit.isChecking()).toBe(false);
+    expect(audit.actions()).toEqual([]);
+    expect(data.getPackageBills(2)).toEqual([]);
   });
 });

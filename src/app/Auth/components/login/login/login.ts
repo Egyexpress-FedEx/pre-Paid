@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { finalize } from 'rxjs';
 import { AdminDataService } from '../../../../Admin/shared/services/admin-data.service';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { complaintReturnPath } from '../../../../core/routing/complaint-paths';
@@ -21,6 +23,7 @@ export class Login {
   private readonly loginService = inject(LoginService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly isPasswordVisible = signal(false);
   protected readonly isSubmitting = signal(false);
@@ -54,7 +57,10 @@ export class Login {
     }
 
     this.isSubmitting.set(true);
-    this.loginService.login({ UserID: accountNumber.trim(), UserPwd: password }).subscribe({
+    this.loginService.login({ UserID: accountNumber.trim(), UserPwd: password }).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.isSubmitting.set(false)),
+    ).subscribe({
       next: (response) => {
         const credentials = response?.UserCredentials;
         const description = response?.Description?.trim();
@@ -72,7 +78,6 @@ export class Login {
             credentials?.UserPWD || password,
             rememberMe,
           );
-          this.isSubmitting.set(false);
           void this.router.navigateByUrl('/visitor');
           return;
         }
@@ -96,7 +101,6 @@ export class Login {
           shipmentType: credentials?.ShipmentType?.trim(),
         }, rememberMe);
         this.adminData.verifyExhaustedAccountAtLogin(customer);
-        this.isSubmitting.set(false);
         const returnUrl = complaintReturnPath(this.route.snapshot.queryParamMap.get('returnUrl'));
         void this.router.navigateByUrl(returnUrl ?? '/customer');
       },
@@ -111,6 +115,5 @@ export class Login {
 
   private showError(message: string): void {
     this.errorMessage.set(message);
-    this.isSubmitting.set(false);
   }
 }

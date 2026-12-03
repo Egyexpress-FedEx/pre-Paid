@@ -14,7 +14,7 @@ export class CustomerComplaintService {
   private readonly base = customerUrlWorks.custUrl;
 
   getCategories(request: ComplaintMasterRequest): Observable<ComplaintMasterResponse> {
-    return this.http.post<ComplaintMasterResponse>(this.base + 'MasterList', request);
+    return this.http.post<ComplaintMasterResponse>(this.base + 'MasterList', request, { timeout: 20_000 });
   }
 
   getNumber(request: ComplaintNumberRequest): Observable<ComplaintNumberResponse> {
@@ -22,7 +22,7 @@ export class CustomerComplaintService {
   }
 
   getAccount(request: ComplaintAccountRequest): Observable<ComplaintAccountResponse> {
-    return this.http.post<ComplaintAccountResponse>(this.base + 'GetAccountDetails', request);
+    return this.http.post<ComplaintAccountResponse>(this.base + 'GetAccountDetails', request, { timeout: 20_000 });
   }
 
   create(request: CreateComplaintRequest): Observable<CreateComplaintResponse> {
@@ -30,6 +30,6 @@ export class CustomerComplaintService {
   }
 
   query(request: ComplaintQueryRequest): Observable<ComplaintQueryResponse> {
-    return this.http.post<ComplaintQueryResponse>(this.base + 'SearchQuery', request);
+    return this.http.post<ComplaintQueryResponse>(this.base + 'SearchQuery', request, { timeout: 20_000 });
   }
 }

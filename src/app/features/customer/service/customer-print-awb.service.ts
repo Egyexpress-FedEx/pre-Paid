@@ -12,6 +12,7 @@ export class CustomerPrintAwbService {
     return this.http.post<PrintAwbResponse>(
       customerUrlWorks.custUrl + 'PrintAWB',
       request,
+      { timeout: 30_000 },
     );
   }
 }

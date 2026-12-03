@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../../../core/auth/auth.service';
 import { AccountUserStatusService } from './account-user-status.service';
@@ -20,7 +21,10 @@ describe('Prepaid account shipping access', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { hasRole: (role: string) => role === 'admin' } },
+        { provide: AuthService, useValue: {
+          currentUser: signal({ role: 'admin' }),
+          hasRole: (role: string) => role === 'admin',
+        } },
       ],
     });
     data = TestBed.inject(AdminDataService);

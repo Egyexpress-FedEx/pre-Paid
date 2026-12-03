@@ -1,4 +1,4 @@
-<main class="pickup-page">
+<div class="pickup-page">
   <header class="pickup-heading">
     <div>
       <h1>Schedule a pickup</h1>
@@ -179,7 +179,7 @@
   } @else {
     <div class="pickup-panel pickup-empty" role="status"><p>Loading pickup form…</p></div>
   }
-</main>
+</div>
 
 <dialog #afterHoursDialog class="pickup-dialog" aria-labelledby="pickup-cutoff-title" (cancel)="declineNextDay()">
   <header><h2 id="pickup-cutoff-title">Book for the next working day?</h2></header>

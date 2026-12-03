@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CustomerPackageRecord } from '../../models/package.model';
 import { ShipmentAuditNotification } from '../../models/search-query.model';
@@ -14,6 +14,7 @@ import { ShipmentAuditService } from '../../services/shipment-audit.service';
 export class ShipmentAuditNotifications {
   protected readonly audit = inject(ShipmentAuditService);
   protected readonly isOpen = signal(false);
+  private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
   protected readonly selectedPackageIds = signal<Record<string, number | null>>({});
   protected readonly actionNotes = signal<Record<string, string>>({});
   protected readonly actionError = signal('');
@@ -77,7 +78,7 @@ export class ShipmentAuditNotifications {
 
   protected sourcePackageLabel(notification: ShipmentAuditNotification): string {
     const index = this.packagesFor(notification).findIndex((entry) => entry.id === notification.sourcePackageId);
-    return index >= 0 ? 'Package ' + (index + 1) : 'Package no longer available';
+    return index >= 0 ? 'Package ' + (index + 1) : '';
   }
 
   protected packageLabel(customerPackage: CustomerPackageRecord, index: number): string {
@@ -109,7 +110,9 @@ export class ShipmentAuditNotifications {
 
   @HostListener('document:keydown.escape')
   protected closePanel(): void {
+    if (!this.isOpen()) return;
     this.isOpen.set(false);
+    this.trigger()?.nativeElement.focus();
   }
 
   private clearActionFields(notificationId: string): void {

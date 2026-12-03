@@ -27,7 +27,7 @@
 .overview-metrics strong { font-size: 1.55rem; font-variant-numeric: tabular-nums; }
 .overview-review { padding: .9rem 1rem; margin-block-end: 1.15rem; }
 .overview-review a, .overview-tools a, .table-link { color: #9e4013; font-weight: 700; font-size: .82rem; }
-.overview-packages { overflow: hidden; }
+.overview-packages { container-type: inline-size; overflow: hidden; }
 .overview-packages > header { padding: .95rem 1rem; }
 .overview-tools input { width: min(100%, 15rem); font-size: .85rem; }
 .overview-table { min-width: 41rem; }
@@ -41,7 +41,14 @@
 }
 .package-status--active { color: #216345; background: #e5f5ea; }
 .table-link { padding: 0; border: 0; background: none; text-decoration: underline; }
-.empty-state { text-align: center; }
+.empty-state {
+  margin: 0;
+  padding: 1.4rem 1rem;
+  border-block-start: 1px solid #e2e9ef;
+  color: #52667a;
+  text-align: center;
+}
+.overview-mobile-label { display: none; }
 .package-dialog {
   width: min(31rem, calc(100% - 2rem)); padding: 1.2rem; color: #20384d;
   border: 1px solid #e2e9ef; border-radius: 10px;
@@ -54,3 +61,33 @@
 .package-dialog p.package-error { color: #922c24; }
 @media (max-width: 1050px) { .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 440px) { .overview-tools { width: 100%; } .overview-metrics > a { padding: .7rem; } }
+
+@container (max-width: 670px) {
+  .overview-table, .overview-table tbody { display: block; min-width: 0; }
+  .overview-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .overview-table tbody tr {
+    display: grid;
+    grid-template-areas: "account state" "usage usage" "created action";
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .55rem .65rem;
+    padding: .8rem 1rem;
+    border-block-start: 1px solid #e2e9ef;
+  }
+  .overview-table :is(th, td) { padding: 0; border: 0; white-space: normal; }
+  .overview-table .progress { max-width: none; }
+  .package-account { grid-area: account; overflow-wrap: anywhere; }
+  .package-usage { grid-area: usage; }
+  .package-state { grid-area: state; justify-self: end; }
+  .package-created { grid-area: created; color: #52667a; }
+  .package-action { grid-area: action; justify-self: end; }
+  .package-action .table-link { min-height: 36px; }
+  .overview-mobile-label { display: inline; font-size: .75rem; }
+}

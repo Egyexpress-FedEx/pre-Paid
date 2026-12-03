@@ -1,9 +1,11 @@
 <div class="audit-notifications">
   <button
+    #trigger
     class="audit-notifications__trigger"
     type="button"
     aria-label="Shipment notifications"
     [attr.aria-expanded]="isOpen()"
+    [attr.aria-controls]="isOpen() ? 'shipment-notifications-panel' : null"
     (click)="togglePanel()">
     <i class="fa-regular fa-bell" aria-hidden="true"></i>
     @if (audit.pendingCount() > 0) {
@@ -12,10 +14,10 @@
   </button>
 
   @if (isOpen()) {
-    <section class="audit-panel" aria-label="Shipment audit notifications">
+    <section class="audit-panel" id="shipment-notifications-panel" aria-labelledby="shipment-notifications-title">
       <header class="audit-panel__header">
         <div>
-          <h2>Shipment notifications</h2>
+          <h2 id="shipment-notifications-title">Shipment notifications</h2>
           <p>{{ audit.pendingCount() }} pending review</p>
         </div>
         <button class="audit-refresh" type="button" [disabled]="audit.isChecking()" (click)="audit.checkNow()" aria-label="Check shipment accounts again" title="Check now">
@@ -75,7 +77,10 @@
                 <button class="audit-action" type="button" (click)="ignore(notification)">Close without changes</button>
               </div>
             } @else {
-              <div class="audit-item__source">Recorded in {{ sourcePackageLabel(notification) }}</div>
+              @let sourcePackage = sourcePackageLabel(notification);
+              <div class="audit-item__source">
+                {{ sourcePackage ? 'Recorded in ' + sourcePackage : 'The original package is no longer available.' }}
+              </div>
               <div class="audit-item__actions">
                 <button class="audit-action audit-action--danger" type="button" (click)="removeFromPackage(notification)"><i class="fa-solid fa-minus" aria-hidden="true"></i> Remove from package</button>
                 <button class="audit-action" type="button" (click)="ignore(notification)">Close without changes</button>
@@ -102,8 +107,7 @@
       </div>
 
       <footer class="audit-panel__footer">
-        <span>Account data is checked against package records.</span>
-        <button type="button" (click)="closePanel()">Done</button>
+        <button class="audit-action" type="button" (click)="closePanel()">Done</button>
       </footer>
     </section>
   }

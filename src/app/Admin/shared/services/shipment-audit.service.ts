@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { computed, effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subject, catchError, defer, exhaustMap, filter, finalize, map, of, tap, throwError, timeout } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { AdminDataService } from './admin-data.service';
@@ -70,6 +71,7 @@ export class ShipmentAuditService {
 
     this.checkRequests.pipe(
       exhaustMap(() => this.runAudit()),
+      takeUntilDestroyed(),
     ).subscribe();
   }
 
@@ -153,6 +155,7 @@ export class ShipmentAuditService {
   }
 
   private runAudit() {
+    const session = this.auth.currentUser();
     this.isChecking.set(true);
     this.checkErrors.set([]);
     const accounts = this.adminData.customers().filter((customer) =>
@@ -183,7 +186,7 @@ export class ShipmentAuditService {
       this.sqlTimestamp(dateToExclusive),
     ).pipe(
       timeout(20_000),
-      filter(() => this.auth.hasRole('admin')),
+      filter(() => this.auth.currentUser() === session),
       map((response) => this.buildAccountScans(accounts.map((customer) => customer.accountNumber), response)),
       catchError((error: unknown) => of(accounts.map<AccountScanResult>((customer) => ({
         accountNumber: customer.accountNumber,
@@ -191,6 +194,7 @@ export class ShipmentAuditService {
         notifications: [],
         error: this.errorMessage(error),
       })))),
+      filter(() => this.auth.currentUser() === session),
       tap((results) => this.applyScanResults(results)),
       finalize(() => this.isChecking.set(false)),
     );

@@ -1,4 +1,4 @@
-<main class="pickup-page">
+<div class="pickup-page">
   <header class="pickup-heading">
     <div>
       <h1>Pickup Requested</h1>
@@ -166,7 +166,7 @@
   } @else {
     <div class="pickup-panel pickup-empty" role="status"><p>Loading pickup requests…</p></div>
   }
-</main>
+</div>
 
 <dialog #filterDialog class="pickup-dialog pickup-filter-drawer" aria-labelledby="pickup-filter-title">
   <form (submit)="$event.preventDefault(); applyFilters()">

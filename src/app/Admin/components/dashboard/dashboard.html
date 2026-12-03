@@ -22,6 +22,7 @@
       <p role="status">
         @if (shipmentAudit.isChecking()) { Checking customer shipments… }
         @else if (shipmentAudit.checkErrors().length) { Some accounts could not be checked. }
+        @else if (shipmentAudit.pendingCount() === 1) { One shipment needs review. }
         @else if (shipmentAudit.pendingCount()) { {{ shipmentAudit.pendingCount() }} shipments need review. }
         @else if (shipmentAudit.lastCheckedAt()) { No shipments need review. }
         @else { Waiting for the first check. }
@@ -42,36 +43,43 @@
         <a routerLink="/admpackages">View all</a>
       </div>
     </header>
-    <div class="table-responsive">
-      <table class="table overview-table mb-0">
-        <thead><tr>
-          <th scope="col">Account number</th><th scope="col">Package usage</th><th scope="col">Status</th>
-          <th scope="col">Created</th><th scope="col">Action</th>
-        </tr></thead>
-        <tbody>
-          @for (entry of filteredPackages(); track entry.id) {
-            @let completed = isCompleted(entry.shipmentLimit, entry.usedShipments);
-            <tr>
-              <th scope="row">{{ entry.accountNumber }}</th>
-              <td>
-                <span class="usage-label">{{ entry.usedShipments }} / {{ entry.shipmentLimit }} shipments</span>
-                <div class="progress" role="progressbar" aria-label="Package usage"
-                  [attr.aria-valuenow]="progress(entry.shipmentLimit, entry.usedShipments)" aria-valuemin="0" aria-valuemax="100">
-                  <div class="progress-bar" [style.width.%]="progress(entry.shipmentLimit, entry.usedShipments)"></div>
-                </div>
-              </td>
-              <td><span class="package-status" [class.package-status--active]="entry.isActive && !completed && !entry.archived">
-                {{ entry.archived ? 'Renewed' : completed ? 'Closed' : entry.isActive ? 'Active' : 'Inactive' }}
-              </span></td>
-              <td>{{ formatDate(entry.createdAt) }}</td>
-              <td><button class="table-link" type="button" (click)="openPackageBills(entry.id, entry.accountNumber)">View bills</button></td>
-            </tr>
-          } @empty {
-            <tr><td colspan="5" class="empty-state">No matching packages.</td></tr>
-          }
-        </tbody>
-      </table>
-    </div>
+    @let packages = filteredPackages();
+    @if (packages.length) {
+      <div class="table-responsive">
+        <table class="table overview-table mb-0" role="table" aria-labelledby="overview-packages-title">
+          <thead role="rowgroup"><tr role="row">
+            <th scope="col">Account number</th><th scope="col">Package usage</th><th scope="col">Status</th>
+            <th scope="col">Created</th><th scope="col">Action</th>
+          </tr></thead>
+          <tbody role="rowgroup">
+            @for (entry of packages; track entry.id) {
+              @let completed = isCompleted(entry.shipmentLimit, entry.usedShipments);
+              <tr role="row">
+                <th class="package-account" scope="row" role="rowheader">{{ entry.accountNumber }}</th>
+                <td class="package-usage" role="cell">
+                  <span class="usage-label">{{ entry.usedShipments }} / {{ entry.shipmentLimit }} shipments</span>
+                  <div class="progress" role="progressbar" aria-label="Package usage"
+                    [attr.aria-valuenow]="progress(entry.shipmentLimit, entry.usedShipments)" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar" [style.width.%]="progress(entry.shipmentLimit, entry.usedShipments)"></div>
+                  </div>
+                </td>
+                <td class="package-state" role="cell"><span class="package-status" [class.package-status--active]="entry.isActive && !completed && !entry.archived">
+                  {{ entry.archived ? 'Renewed' : completed ? 'Closed' : entry.isActive ? 'Active' : 'Inactive' }}
+                </span></td>
+                <td class="package-created" role="cell">
+                  <span class="overview-mobile-label">Created</span> {{ formatDate(entry.createdAt) }}
+                </td>
+                <td class="package-action" role="cell"><button class="table-link" type="button" (click)="openPackageBills(entry.id, entry.accountNumber)">View bills</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="empty-state" role="status">
+        {{ searchTerm().trim() ? 'No packages match this account number.' : 'No packages created yet.' }}
+      </p>
+    }
   </section>
 </main>
 

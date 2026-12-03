@@ -12,6 +12,7 @@ export class LoginService {
     return this.http.post<LoginResponse>(
       customerUrlWorks.custUrl + 'GetIConnectLogin',
       loginRequest,
+      { timeout: 20_000 },
     );
   }
 }

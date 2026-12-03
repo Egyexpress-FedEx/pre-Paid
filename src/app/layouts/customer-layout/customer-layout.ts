@@ -1,8 +1,8 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, inject, OnInit, PLATFORM_ID, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterOutlet } from '@angular/router';
-import { auditTime, EMPTY, exhaustMap, filter, fromEvent, merge, of } from 'rxjs';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { auditTime, distinctUntilChanged, EMPTY, exhaustMap, filter, fromEvent, map, merge, of } from 'rxjs';
 import { AdminDataService } from '../../Admin/shared/services/admin-data.service';
 import { ShipmentAuditService } from '../../Admin/shared/services/shipment-audit.service';
 import { AuthService } from '../../core/auth/auth.service';
@@ -23,10 +23,23 @@ export class CustomerLayout implements OnInit {
   private readonly document = inject(DOCUMENT);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
+  private readonly content = viewChild<ElementRef<HTMLElement>>('content');
   protected readonly sidebarOpen = signal(false);
 
   ngOnInit(): void {
     if (!isPlatformBrowser(this.platformId)) return;
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects.split(/[?#]/, 1)[0]),
+      distinctUntilChanged(),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => {
+      const content = this.content()?.nativeElement;
+      if (content) content.scrollTop = 0;
+      this.closeSidebar();
+    });
+
     const browser = this.document.defaultView;
     if (!browser || !this.auth.hasRole('customer')) return;
 
