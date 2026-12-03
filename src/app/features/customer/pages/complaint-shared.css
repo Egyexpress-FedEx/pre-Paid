@@ -1,0 +1,191 @@
+:host {
+  display: block;
+  min-width: 0;
+  --support-ink: #23374d;
+  --support-muted: #52657a;
+  --support-border: #e1e8ef;
+  --support-accent: #a84316;
+  --support-soft: #fff1e7;
+  --support-inset: clamp(.9rem, 2.1vw, 1.35rem);
+}
+
+.support-page {
+  container-type: inline-size;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.25rem);
+  color: var(--support-ink);
+}
+
+.support-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: .95rem var(--support-inset);
+  margin-block-end: 1rem;
+  border: 1px solid #eee0d5;
+  border-radius: 10px;
+  background: #fffbf7;
+}
+
+.support-header__body {
+  display: flex;
+  align-items: center;
+  gap: clamp(.75rem, 2vw, 1rem);
+}
+
+.support-header__icon, .support-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: var(--support-soft);
+  color: var(--support-accent);
+}
+
+.support-header__icon {
+  width: 2.75rem;
+  border: 1px solid #f2e1d4;
+  font-size: 1.05rem;
+}
+
+.support-header h1 {
+  margin: 0;
+  font-size: clamp(1.3rem, 2.35vw, 1.7rem);
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.support-header p {
+  margin: .18rem 0 0;
+  color: var(--support-muted);
+  font-size: .85rem;
+}
+
+.support-card {
+  min-width: 0;
+  border: 1px solid var(--support-border);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgb(35 55 77 / 4%);
+}
+
+.support-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  min-height: 44px;
+  padding: .55rem .95rem;
+  border: 1px solid #cfdbe6;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--support-ink);
+  font-size: .875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+}
+
+.support-button:hover:not(:disabled) {
+  background: #f2f6fa;
+  color: var(--support-ink);
+}
+
+.support-button--primary {
+  border-color: var(--support-accent);
+  background: var(--support-accent);
+  color: #fff;
+}
+
+.support-button--primary:hover:not(:disabled) {
+  border-color: #853006;
+  background: #853006;
+  color: #fff;
+}
+
+.support-button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.support-page :is(button, a):focus-visible,
+.complaint-details button:focus-visible {
+  outline: 2px solid #c65b21;
+  outline-offset: 3px;
+}
+
+.support-field {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+  color: var(--support-ink);
+  font-size: .83rem;
+  font-weight: 700;
+}
+
+.support-field b { color: var(--support-accent); }
+
+.support-field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .63rem .75rem;
+  border: 1px solid #d6e1eb;
+  border-radius: 7px;
+  color: var(--support-ink);
+  background: #fff;
+  font-weight: 400;
+}
+
+.support-field select { padding-inline-end: 1rem; }
+.support-field textarea { resize: vertical; }
+.support-field :is(input, textarea)::placeholder { color: #67788b; }
+.support-field :is(input, select, textarea):focus {
+  border-color: #c65b21;
+  outline: 3px solid #ffebdf;
+}
+.support-field [aria-invalid="true"] { border-color: #b84131; }
+
+.support-hint, .support-field-error, .support-alert {
+  margin: 0;
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.support-hint { color: var(--support-muted); }
+.support-field-error, .support-alert { color: #a22f24; }
+.support-alert {
+  border-radius: 8px;
+  background: #fff0ed;
+  padding: .75rem;
+}
+
+.support-state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 12rem;
+  gap: .65rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.support-state > i { color: var(--support-accent); }
+.support-state h2, .support-state h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.support-state p { margin: 0; color: var(--support-muted); font-size: .875rem; }
+
+@container (max-width: 500px) {
+  .support-header { gap: .85rem; }
+  .support-header > .support-button { width: 100%; }
+  .support-field :is(input, select, textarea) { font-size: 1rem; }
+}

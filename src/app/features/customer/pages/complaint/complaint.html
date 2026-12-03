@@ -1,0 +1,124 @@
+<section class="support-page" aria-labelledby="new-complaint-title">
+  <header class="support-header">
+    <div class="support-header__body">
+      <span class="support-header__icon"><i class="fa-solid fa-headset" aria-hidden="true"></i></span>
+      <div>
+        <h1 id="new-complaint-title">New complaint</h1>
+        <p>Report a shipment issue to our support team.</p>
+      </div>
+    </div>
+    <a class="support-button" [routerLink]="historyPath">
+      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Complaint history
+    </a>
+  </header>
+
+  @if (loading()) {
+    <div class="support-card support-state" role="status">
+      <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+      <p>Preparing the complaint form…</p>
+    </div>
+  } @else if (setupError()) {
+    <div class="support-card support-state" role="alert">
+      <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+      <h2>{{ setupError() }}</h2>
+      <button type="button" class="support-button" (click)="prepare()">Try again</button>
+    </div>
+  } @else if (receipt(); as sent) {
+    <section class="support-card support-state receipt" aria-labelledby="receipt-title" aria-live="polite">
+      <span class="receipt__icon"><i class="fa-solid fa-check" aria-hidden="true"></i></span>
+      <h2 id="receipt-title">Complaint submitted</h2>
+      <p>Use your complaint number to follow its progress.</p>
+      <dl>
+        <div><dt>Complaint no.</dt><dd>{{ sent.reference }}</dd></div>
+        @if (sent.awb) { <div><dt>AWB number</dt><dd>{{ sent.awb }}</dd></div> }
+        @if (sent.booking) { <div><dt>Booking no.</dt><dd>{{ sent.booking }}</dd></div> }
+      </dl>
+      <div class="receipt__actions">
+        <button class="support-button" type="button" (click)="startAnother()">Start another</button>
+        <a class="support-button support-button--primary" [routerLink]="historyPath">View complaint history</a>
+      </div>
+    </section>
+  } @else if (account(); as customer) {
+    <div class="complaint-layout">
+      <form class="support-card complaint-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <fieldset [disabled]="submitting()">
+          <legend>Shipment reference</legend>
+          <p class="support-hint" id="shipment-hint">Enter the AWB number or booking number from your shipment.</p>
+          <div class="reference-fields">
+            <label class="support-field">
+              <span>AWB number</span>
+              <input formControlName="awb" type="text" autocomplete="off" autocapitalize="characters"
+                spellcheck="false" dir="ltr" placeholder="Enter AWB number"
+                [attr.aria-invalid]="form.touched && form.hasError('shipmentReferenceRequired')"
+                aria-describedby="shipment-hint shipment-error">
+            </label>
+            <label class="support-field">
+              <span>Booking no.</span>
+              <input formControlName="booking" type="text" autocomplete="off" autocapitalize="characters"
+                spellcheck="false" dir="ltr" placeholder="Enter booking number"
+                [attr.aria-invalid]="form.touched && form.hasError('shipmentReferenceRequired')"
+                aria-describedby="shipment-hint shipment-error">
+            </label>
+          </div>
+          @if (form.touched && form.hasError('shipmentReferenceRequired')) {
+            <p class="support-field-error" id="shipment-error">Enter at least one shipment reference.</p>
+          }
+        </fieldset>
+
+        <fieldset [disabled]="submitting()">
+          <legend>Issue details</legend>
+          <label class="support-field">
+            <span>Category <b aria-hidden="true">*</b></span>
+            <select formControlName="category" required [attr.aria-invalid]="invalid(form.controls.category)">
+              <option value="" disabled>Select a complaint category</option>
+              @for (category of categories(); track category.cl_CodeID) {
+                <option [value]="category.cl_CodeID">{{ category.cl_CodeName }}</option>
+              }
+            </select>
+            @if (invalid(form.controls.category)) { <span class="support-field-error">Choose a category.</span> }
+          </label>
+          <label class="support-field">
+            <span>Description <b aria-hidden="true">*</b></span>
+            <textarea formControlName="description" rows="5" dir="auto" required
+              [attr.aria-invalid]="invalid(form.controls.description)"
+              placeholder="Describe what happened and include any details that will help us investigate."></textarea>
+            @if (invalid(form.controls.description)) {
+              <span class="support-field-error">Enter at least 10 characters.</span>
+            }
+          </label>
+        </fieldset>
+
+        @if (submitError()) { <p class="support-alert" role="alert">{{ submitError() }}</p> }
+        <footer class="complaint-form__footer">
+          <button type="submit" class="support-button support-button--primary" [disabled]="submitting()">
+            @if (submitting()) { <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> }
+            {{ submitting() ? 'Submitting…' : 'Submit complaint' }}
+            @if (!submitting()) { <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> }
+          </button>
+        </footer>
+      </form>
+
+      <aside class="complaint-context support-card" aria-labelledby="complaint-account">
+        <header class="complaint-context__header">
+          <span class="support-tile"><i class="fa-solid fa-user" aria-hidden="true"></i></span>
+          <div>
+            <h2 id="complaint-account">Submitting as</h2>
+            <strong dir="auto">{{ customer.cl_CustName || user()?.displayName || 'Customer' }}</strong>
+          </div>
+        </header>
+        <dl>
+          <div><dt>Account</dt><dd>{{ accountNumber() }}</dd></div>
+          @if (customer.cl_CustEMail) { <div><dt>Email</dt><dd>{{ customer.cl_CustEMail }}</dd></div> }
+        </dl>
+        <p>After submitting, you’ll get a complaint number to use in Complaint history.</p>
+      </aside>
+    </div>
+  } @else {
+    <div class="support-card support-state">
+      <i class="fa-solid fa-user" aria-hidden="true"></i>
+      <h2>Customer account required</h2>
+      <p>Sign in to submit a complaint.</p>
+      <a class="support-button" routerLink="/login">Sign in</a>
+    </div>
+  }
+</section>

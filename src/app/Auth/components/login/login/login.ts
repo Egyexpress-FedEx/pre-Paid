@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AdminDataService } from '../../../../Admin/shared/services/admin-data.service';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { complaintReturnPath } from '../../../../core/routing/complaint-paths';
 import { LoginService } from '../../../service/loginserv.service';
 
 @Component({
@@ -19,6 +20,7 @@ export class Login {
   private readonly adminData = inject(AdminDataService);
   private readonly loginService = inject(LoginService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly isPasswordVisible = signal(false);
   protected readonly isSubmitting = signal(false);
@@ -95,7 +97,8 @@ export class Login {
         }, rememberMe);
         this.adminData.verifyExhaustedAccountAtLogin(customer);
         this.isSubmitting.set(false);
-        void this.router.navigateByUrl('/customer');
+        const returnUrl = complaintReturnPath(this.route.snapshot.queryParamMap.get('returnUrl'));
+        void this.router.navigateByUrl(returnUrl ?? '/customer');
       },
       error: (error: unknown) => {
         const responseBody = error instanceof HttpErrorResponse

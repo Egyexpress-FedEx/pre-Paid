@@ -1,0 +1,295 @@
+<main class="tracking-page">
+  @let result = state();
+  @let loading = result.kind === 'loading';
+  <header class="tracking-panel tracking-lookup">
+    <div class="tracking-heading">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <h1>Track shipment</h1>
+    </div>
+    @if (canTrack()) {
+      <form class="tracking-search" (submit)="$event.preventDefault(); search()" novalidate>
+        <label for="tracking-number" class="visually-hidden">Airway bill number</label>
+        <div class="tracking-search__controls">
+          <div class="tracking-search__input">
+            <i class="fa-solid fa-barcode" aria-hidden="true"></i>
+            <input
+              id="tracking-number"
+              type="search"
+              class="form-control"
+              [formControl]="trackingNumber"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="Enter AWB number"
+              [attr.aria-invalid]="inputError()"
+              [attr.aria-describedby]="inputError() ? 'tracking-input-error' : null"
+              (input)="inputError.set(false)"
+              required
+            />
+          </div>
+          <button class="track-button" type="submit" [disabled]="loading">
+            @if (loading) {
+              <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            }
+            {{ loading ? 'Tracking…' : 'Track shipment' }}
+          </button>
+        </div>
+        @if (inputError()) {
+          <p class="tracking-input-error" id="tracking-input-error" role="alert">
+            Enter an airway bill number.
+          </p>
+        }
+      </form>
+    }
+  </header>
+
+  @if (canTrack()) {
+    @switch (result.kind) {
+      @case ('loading') {
+        <p class="tracking-message" role="status">Looking up your shipment…</p>
+      }
+      @case ('empty') {
+        <section class="tracking-panel tracking-message" role="status">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <h2>Shipment not found</h2>
+          <p>
+            Check airway bill number <strong>{{ result.number }}</strong> and try again.
+          </p>
+        </section>
+      }
+      @case ('error') {
+        <section class="tracking-panel tracking-message tracking-message--error" role="alert">
+          <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+          <h2>Unable to track your shipment</h2>
+          <p>The tracking service is temporarily unavailable. Please try again.</p>
+        </section>
+      }
+      @case ('ready') {
+        <span class="visually-hidden" role="status"
+          >{{ result.shipments.length }} tracking
+          {{ result.shipments.length === 1 ? 'result' : 'results' }} found.</span
+        >
+        @for (shipment of result.shipments; track $index; let index = $index) {
+          <article class="tracking-result" [attr.aria-labelledby]="'tracking-awb-' + index">
+            <section class="tracking-panel tracking-overview" aria-label="Shipment details">
+              <header
+                class="tracking-overview__heading"
+                [attr.data-tone]="shipment.currentStatus.tone"
+              >
+                <div class="tracking-awb">
+                  <i class="fa-solid fa-barcode" aria-hidden="true"></i>
+                  <div>
+                    <p>Airway bill</p>
+                    <h2 [id]="'tracking-awb-' + index">{{ shipment.awb }}</h2>
+                  </div>
+                </div>
+                <div class="tracking-overview__status">
+                  <span class="track-badge">
+                    <i
+                      class="fa-solid"
+                      [class]="shipment.currentStatus.icon"
+                      aria-hidden="true"
+                    ></i>
+                    {{ shipment.currentStatus.label }}
+                  </span>
+                  @if (shipment.latestEvent; as latest) {
+                    @if (latest.dateLabel || latest.timeLabel || latest.location) {
+                      <span class="tracking-last-update">
+                        @if (latest.dateLabel || latest.timeLabel) {
+                          <time [attr.datetime]="latest.dateTime || null"
+                            >{{ latest.dateLabel }} {{ latest.timeLabel }}</time
+                          >
+                        }
+                        @if (latest.location) {
+                          <span dir="auto">{{ latest.location }}</span>
+                        }
+                      </span>
+                    }
+                  }
+                </div>
+              </header>
+
+              @if (shipment.origin || shipment.destination) {
+                <div class="tracking-route">
+                  <dl>
+                    <dt>Origin</dt>
+                    <dd dir="auto">{{ shipment.origin || '—' }}</dd>
+                  </dl>
+                  <div class="tracking-route__connector" aria-hidden="true">
+                    <i class="fa-solid fa-arrow-right"></i>
+                  </div>
+                  <dl>
+                    <dt>Destination</dt>
+                    <dd dir="auto">{{ shipment.destination || '—' }}</dd>
+                  </dl>
+                </div>
+              }
+
+              @if (shipment.facts.length) {
+                <dl class="tracking-facts">
+                  @for (fact of shipment.facts; track fact.label) {
+                    <div>
+                      <dt>{{ fact.label }}</dt>
+                      <dd dir="auto">{{ fact.value }}</dd>
+                    </div>
+                  }
+                </dl>
+              }
+              <div class="tracking-parties">
+                <section class="tracking-party">
+                  <header>
+                    <i class="fa-solid fa-box" aria-hidden="true"></i>
+                    <h3>Sender</h3>
+                  </header>
+                  @if (shipment.sender.name) {
+                    <strong dir="auto">{{ shipment.sender.name }}</strong>
+                  }
+                  @for (detail of shipment.sender.details; track $index) {
+                    <p dir="auto">{{ detail }}</p>
+                  }
+                  @if (!shipment.sender.name && !shipment.sender.details.length) {
+                    <p>Sender details unavailable</p>
+                  }
+                </section>
+                <section class="tracking-party">
+                  <header>
+                    <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                    <h3>Recipient</h3>
+                  </header>
+                  @if (shipment.recipient.name) {
+                    <strong dir="auto">{{ shipment.recipient.name }}</strong>
+                  }
+                  @for (detail of shipment.recipient.details; track $index) {
+                    <p dir="auto">{{ detail }}</p>
+                  }
+                  @if (shipment.recipient.mobiles.length) {
+                    <dl class="tracking-party__mobile">
+                      <dt>Mobile</dt>
+                      <dd>
+                        @for (mobile of shipment.recipient.mobiles; track mobile) {
+                          <bdi dir="ltr">{{ mobile }}</bdi>
+                        }
+                      </dd>
+                    </dl>
+                  }
+                  @if (
+                    !shipment.recipient.name &&
+                    !shipment.recipient.details.length &&
+                    !shipment.recipient.mobiles.length
+                  ) {
+                    <p>Recipient details unavailable</p>
+                  }
+                </section>
+              </div>
+            </section>
+
+            <section
+              class="tracking-panel tracking-history"
+              [attr.aria-labelledby]="'tracking-history-' + index"
+            >
+              <header class="tracking-history__heading">
+                <h3 [id]="'tracking-history-' + index">Tracking history</h3>
+                @if (shipment.events.length) {
+                  <span class="tracking-history__count">
+                    {{ shipment.events.length }}
+                    {{ shipment.events.length === 1 ? 'update' : 'updates' }}
+                  </span>
+                }
+              </header>
+              @if (shipment.events.length) {
+                <ol class="tracking-events">
+                  @for (event of shipment.events; track $index; let newest = $first) {
+                    <li
+                      class="tracking-event"
+                      [class.tracking-event--latest]="newest"
+                      [attr.data-tone]="event.tone"
+                    >
+                      <div class="tracking-event__timestamp">
+                        @if (event.dateTime) {
+                          <time [attr.datetime]="event.dateTime">
+                            <strong>{{ event.dateLabel }}</strong>
+                            @if (event.timeLabel) {
+                              <span>{{ event.timeLabel }}</span>
+                            }
+                          </time>
+                        } @else {
+                          <strong>{{ event.dateLabel || 'Date unavailable' }}</strong>
+                          @if (event.timeLabel) {
+                            <span>{{ event.timeLabel }}</span>
+                          }
+                        }
+                      </div>
+                      <span class="tracking-event__marker" aria-hidden="true">
+                        <i class="fa-solid" [class]="event.icon"></i>
+                      </span>
+                      <div class="tracking-event__status">
+                        <div class="tracking-event__title">
+                          <h4>{{ event.label }}</h4>
+                          @if (event.code) {
+                            <span class="tracking-event__code">
+                              <span class="visually-hidden">Scan code </span>{{ event.code }}
+                            </span>
+                          }
+                          @if (newest) {
+                            <span class="tracking-latest">Latest</span>
+                          }
+                        </div>
+                      </div>
+                      @if (event.location) {
+                        <p class="tracking-location">
+                          <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                          <span dir="auto">{{ event.location }}</span>
+                        </p>
+                      }
+                      @if (event.remark || event.deliveredTo || event.recipientId) {
+                        <div class="tracking-event__details">
+                          @if (event.remark) {
+                            <p class="tracking-event__remark" dir="auto">{{ event.remark }}</p>
+                          }
+                          @if (event.deliveredTo || event.recipientId) {
+                            <div class="tracking-proof">
+                              <span class="tracking-proof__icon" aria-hidden="true">
+                                <i class="fa-regular fa-id-card"></i>
+                              </span>
+                              <dl class="tracking-proof__details">
+                                @if (event.deliveredTo) {
+                                  <div>
+                                    <dt>Delivered to</dt>
+                                    <dd dir="auto">{{ event.deliveredTo }}</dd>
+                                  </div>
+                                }
+                                @if (event.recipientId) {
+                                  <div>
+                                    <dt>Recipient ID</dt>
+                                    <dd class="tracking-proof__id" dir="ltr">
+                                      {{ event.recipientId }}
+                                    </dd>
+                                  </div>
+                                }
+                              </dl>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </li>
+                  }
+                </ol>
+              } @else {
+                <p class="tracking-message">
+                  Tracking updates will appear here once they are recorded.
+                </p>
+              }
+            </section>
+          </article>
+        }
+      }
+    }
+  } @else if (ready()) {
+    <section class="tracking-panel tracking-message">
+      <i class="fa-solid fa-id-card" aria-hidden="true"></i>
+      <h2>Customer account required</h2>
+      <p>Sign in with a customer account to track a shipment.</p>
+      <a class="track-button" routerLink="/login">Sign in</a>
+    </section>
+  }
+</main>

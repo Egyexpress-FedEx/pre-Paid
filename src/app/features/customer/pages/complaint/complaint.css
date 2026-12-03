@@ -1,0 +1,112 @@
+.complaint-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(225px, 290px);
+  gap: 1rem;
+  align-items: start;
+}
+
+.complaint-form {
+  display: grid;
+  gap: 1.25rem;
+  padding: var(--support-inset);
+}
+
+.complaint-form fieldset {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+
+.complaint-form legend {
+  float: none;
+  width: auto;
+  margin: 0 0 .5rem;
+  color: var(--support-ink);
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.reference-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.complaint-form__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-block-start: 1rem;
+  border-top: 1px solid var(--support-border);
+}
+
+.complaint-context {
+  padding: var(--support-inset);
+  overflow-wrap: anywhere;
+}
+
+.complaint-context__header {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+
+.complaint-context h2 {
+  margin: 0 0 .14rem;
+  color: var(--support-muted);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.complaint-context strong { display: block; font-size: .98rem; line-height: 1.35; }
+.complaint-context dl {
+  display: grid;
+  gap: .65rem;
+  margin: .95rem 0 0;
+  padding: .75rem;
+  border-radius: 7px;
+  background: #f5f8fb;
+}
+.complaint-context dt, .receipt dt { font-size: .75rem; color: var(--support-muted); }
+.complaint-context dd, .receipt dd { margin: 0; font-size: .875rem; }
+.complaint-context p {
+  margin: .8rem 0 0;
+  color: var(--support-muted);
+  font-size: .825rem;
+}
+
+.receipt { min-height: 19rem; }
+.receipt__icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: #e6f7ec;
+  color: #19603d;
+}
+.receipt h2 { font-size: 1.3rem; }
+.receipt dl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .7rem 1.3rem;
+  border-radius: 8px;
+  padding: .75rem 1rem;
+  margin: .25rem 0;
+  background: #f3f6f9;
+  overflow-wrap: anywhere;
+}
+.receipt dd { font-weight: 700; }
+.receipt__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
+
+@container (max-width: 720px) {
+  .complaint-layout { grid-template-columns: 1fr; }
+}
+
+@container (max-width: 440px) {
+  .reference-fields { grid-template-columns: 1fr; }
+  .complaint-form__footer .support-button { width: 100%; }
+}

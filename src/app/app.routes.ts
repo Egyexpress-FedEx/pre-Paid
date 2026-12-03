@@ -2,6 +2,9 @@ import { Routes } from '@angular/router';
 import { adminGuard } from './core/auth/admin.guard';
 import { customerGuard } from './core/auth/customer.guard';
 import { visitorGuard } from './core/auth/visitor.guard';
+import {
+  complaintHistorySegment, complaintSegment, legacyComplaintHistorySegment,
+} from './core/routing/complaint-paths';
 
 const loadMyShipments = () =>
   import('./features/customer/pages/my-shipments/my-shipments').then((component) => component.MyShipments);
@@ -9,6 +12,12 @@ const loadPickup = () =>
   import('./features/customer/pages/pickup/pickup').then((component) => component.Pickup);
 const loadPickupRequested = () =>
   import('./features/customer/pages/pickup-requested/pickup-requested').then((component) => component.PickupRequested);
+const loadTrackShipment = () =>
+  import('./features/customer/pages/track-shipment/track-shipment').then((component) => component.TrackShipment);
+const loadComplaint = () =>
+  import('./features/customer/pages/complaint/complaint').then((component) => component.ComplaintPage);
+const loadComplaintQuery = () =>
+  import('./features/customer/pages/complaint-query/complaint-query').then((component) => component.ComplaintQueryPage);
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'login' },
@@ -44,6 +53,10 @@ export const routes: Routes = [
       { path: 'my-shipments', loadComponent: loadMyShipments },
       { path: 'pickup', loadComponent: loadPickup },
       { path: 'pickup-requested', loadComponent: loadPickupRequested },
+      { path: 'track-shipment', loadComponent: loadTrackShipment },
+      { path: complaintSegment, title: 'New complaint', loadComponent: loadComplaint },
+      { path: complaintHistorySegment, title: 'Complaint history', loadComponent: loadComplaintQuery },
+      { path: legacyComplaintHistorySegment, pathMatch: 'full', redirectTo: complaintHistorySegment },
       {
         path: 'print-awb',
         loadComponent: () =>
@@ -75,6 +88,7 @@ export const routes: Routes = [
       { path: 'my-shipments', loadComponent: loadMyShipments },
       { path: 'pickup', loadComponent: loadPickup },
       { path: 'pickup-requested', loadComponent: loadPickupRequested },
+      { path: 'track-shipment', loadComponent: loadTrackShipment },
       {
         path: 'print-awb',
         loadComponent: () =>

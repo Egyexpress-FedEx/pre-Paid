@@ -1,0 +1,140 @@
+<section class="support-page" aria-labelledby="complaint-history-title">
+  <header class="support-header">
+    <div class="support-header__body">
+      <span class="support-header__icon"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></span>
+      <div>
+        <h1 id="complaint-history-title">Complaint history</h1>
+      </div>
+    </div>
+    <a class="support-button support-button--primary" [routerLink]="newComplaintPath">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> New complaint
+    </a>
+  </header>
+
+  <form class="support-card history-filters" [formGroup]="filters" (ngSubmit)="load()" novalidate>
+    <div class="history-filters__header">
+      <h2>Search complaints</h2>
+      <button type="button" class="reset-button" (click)="reset()" [disabled]="loading()">Reset filters</button>
+    </div>
+    <div class="history-filters__fields">
+      <label class="support-field"><span>AWB number</span>
+        <input type="search" formControlName="awb" autocomplete="off">
+      </label>
+      <label class="support-field"><span>Booking no.</span>
+        <input type="search" formControlName="booking" autocomplete="off">
+      </label>
+      <label class="support-field history-filters__reference"><span>Complaint no.</span>
+        <input type="search" formControlName="reference" autocomplete="off">
+      </label>
+      <label class="support-field"><span>From date</span><input type="date" formControlName="from" required></label>
+      <label class="support-field"><span>To date</span><input type="date" formControlName="to" required></label>
+      <button type="submit" class="support-button support-button--primary" [disabled]="loading()">
+        @if (loading()) {
+          <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Searching…
+        } @else {
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Search
+        }
+      </button>
+    </div>
+    @if (filterError()) { <p class="support-field-error" role="alert">{{ filterError() }}</p> }
+  </form>
+
+  <section class="support-card history-results" aria-labelledby="history-results-title">
+    <header class="history-results__header">
+      <h2 id="history-results-title">Submitted complaints</h2>
+      <div class="history-results__actions">
+        @if (!loading() && !error()) { <span class="result-count" role="status">{{ count() }} found</span> }
+        <button type="button" class="support-button export-button" [disabled]="!canExport()"
+          (click)="exportComplaints()" title="Export all matching complaints">
+          <i class="fa-solid fa-file-excel" aria-hidden="true"></i> Export Excel
+        </button>
+      </div>
+    </header>
+    @if (loading()) {
+      <div class="support-state" role="status">
+        <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><p>Loading complaints…</p>
+      </div>
+    } @else if (error()) {
+      <div class="support-state" role="alert">
+        <span class="support-tile"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i></span>
+        <h3>Couldn’t load complaints</h3><p>{{ error() }}</p>
+        <button class="support-button" type="button" (click)="load()">Try again</button>
+      </div>
+    } @else if (rows().length) {
+      <div class="history-table">
+        <table role="table" aria-labelledby="history-results-title">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col">Complaint</th><th scope="col">Shipment reference</th>
+              <th scope="col">Submitted</th><th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            @for (item of rows(); track $index) {
+              <tr role="row">
+                <td role="cell" class="complaint-cell">
+                  <button type="button" class="complaint-link" (click)="openDetails(details, item)"
+                    [attr.aria-label]="'View complaint ' + item.CoReg">
+                    #{{ item.CoReg }} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                  </button>
+                  <span dir="auto" class="complaint-subject">{{ item.Complaint || item.RootCause || '—' }}</span>
+                </td>
+                <td role="cell" class="shipment-cell">
+                  @if (item.AirwayBillNo) { <span><small>AWB</small> {{ item.AirwayBillNo }}</span> }
+                  @if (item.BookingNumber) { <span><small>Booking</small> {{ item.BookingNumber }}</span> }
+                  @if (!item.AirwayBillNo && !item.BookingNumber) { — }
+                </td>
+                <td role="cell" class="date-cell">{{ item.ComplaintDate || '—' }}</td>
+                <td role="cell" class="status-cell">
+                  <span class="status-pill" [class.status-pill--closed]="isClosed(item)">
+                    {{ isClosed(item) ? 'Closed' : 'Open' }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (totalPages() > 1) {
+        <nav class="history-pagination" aria-label="Complaint results pages">
+          <span>Page {{ page() }} of {{ totalPages() }}</span>
+          <button class="support-button" type="button" [disabled]="page() === 1"
+            (click)="page.set(page() - 1)" aria-label="Previous page"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+          <button class="support-button" type="button" [disabled]="page() === totalPages()"
+            (click)="page.set(page() + 1)" aria-label="Next page"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+        </nav>
+      }
+    } @else {
+      <div class="support-state">
+        <span class="support-tile"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i></span>
+        <h3>No complaints found</h3><p>Try another shipment reference or widen the date range.</p>
+      </div>
+    }
+  </section>
+</section>
+
+<dialog #details class="complaint-details" aria-labelledby="complaint-details-title" (close)="selected.set(null)">
+  <header>
+    <div>
+      <h2 id="complaint-details-title">Complaint details</h2>
+      @if (selected(); as item) { <p>#{{ item.CoReg }} · {{ item.ComplaintDate }}</p> }
+    </div>
+    <button type="button" class="support-button close-details" (click)="details.close()" aria-label="Close complaint details" autofocus>
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+  </header>
+  @if (selected(); as item) {
+    <div class="complaint-details__body">
+      <dl>
+        <div><dt>AWB number</dt><dd>{{ item.AirwayBillNo || '—' }}</dd></div>
+        <div><dt>Booking no.</dt><dd>{{ item.BookingNumber || '—' }}</dd></div>
+        <div><dt>Category</dt><dd dir="auto">{{ item.RootCause || '—' }}</dd></div>
+        <div><dt>Status</dt><dd>
+          <span class="status-pill" [class.status-pill--closed]="isClosed(item)">{{ isClosed(item) ? 'Closed' : 'Open' }}</span>
+        </dd></div>
+      </dl>
+      <section><h3>Description</h3><p dir="auto">{{ item.Complaint || '—' }}</p></section>
+      @if (item.Remarks) { <section><h3>Remarks</h3><p dir="auto">{{ item.Remarks }}</p></section> }
+    </div>
+  }
+</dialog>

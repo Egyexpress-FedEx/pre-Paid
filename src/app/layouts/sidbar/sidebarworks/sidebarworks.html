@@ -54,7 +54,7 @@
           [routerLink]="item.route"
           routerLinkActive="customer-sidebar__link--active"
           [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
-          [attr.aria-current]="item.exact ? 'page' : null"
+          ariaCurrentWhenActive="page"
           (click)="navigationSelected.emit()">
           <i [class]="'fa-solid ' + item.icon" aria-hidden="true"></i>
           <span>{{ item.label }}</span>
